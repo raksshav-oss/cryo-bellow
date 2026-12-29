@@ -46,9 +46,43 @@ function isOverGap(centerX) {
 const keys = {
   left: false,
   right: false,
+  up: false,
+  down: false,
   jump: false,
   pump: false,
 };
+
+// Phase 12: Frozen Maze mode (toggle with M)
+const MAZE_CELL = 40;
+const MAZE_GRID = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,1],
+  [1,0,1,0,1,0,1,1,1,0,1,0,1,1,1,0,1,0,1,1,1,1,0,1],
+  [1,0,1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,1],
+  [1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,1,0,1],
+  [1,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,1],
+  [1,1,1,1,1,0,1,1,1,0,1,1,1,1,1,0,1,1,1,0,1,0,1,1],
+  [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,0,0,1],
+  [1,0,1,0,1,1,1,1,1,0,1,0,1,1,1,1,1,0,1,1,1,1,0,1],
+  [1,0,1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,1],
+  [1,0,1,1,1,1,1,0,1,1,1,0,1,0,1,1,1,1,1,0,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,2,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+let mazeMode = false;
+let mazeCleared = false;
+const mazePlayer = {
+  x: MAZE_CELL * 1.5,
+  y: MAZE_CELL * 1.5,
+  r: 11,
+  speed: 190,
+};
+
+function resetMaze() {
+  mazePlayer.x = MAZE_CELL * 1.5;
+  mazePlayer.y = MAZE_CELL * 1.5;
+  mazeCleared = false;
+}
 
 // Phase 3/7 interactive puzzle elements: two connected air bladders
 const airBladder = {
@@ -231,8 +265,17 @@ function handleKeyChange(e, isDown) {
 
   if (code === "ArrowLeft" || code === "KeyA") keys.left = isDown;
   if (code === "ArrowRight" || code === "KeyD") keys.right = isDown;
+  if (code === "ArrowUp" || code === "KeyW") keys.up = isDown;
+  if (code === "ArrowDown" || code === "KeyS") keys.down = isDown;
   if (code === "KeyE" || code === "KeyF" || code === "ShiftLeft") keys.pump = isDown;
-  if (isDown && code === "KeyR") resetRoom();
+  if (isDown && code === "KeyM") {
+    mazeMode = !mazeMode;
+    if (mazeMode) resetMaze();
+  }
+  if (isDown && code === "KeyR") {
+    if (mazeMode) resetMaze();
+    else resetRoom();
+  }
 
   if (code === "Space" || code === "ArrowUp" || code === "KeyW") {
     if (isDown && !keys.jump) {
@@ -1300,19 +1343,117 @@ function drawPlayer(time) {
   ctx.restore();
 }
 
+function updateMaze(dt) {
+  if (mazeCleared) return;
+  let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+  if (mx !== 0 && my !== 0) {
+    mx *= 0.7071;
+    my *= 0.7071;
+  }
+
+  const hitsWall = (nx, ny) => {
+    const pad = mazePlayer.r;
+    const checks = [
+      [nx - pad, ny - pad],
+      [nx + pad, ny - pad],
+      [nx - pad, ny + pad],
+      [nx + pad, ny + pad],
+    ];
+    for (const [cx, cy] of checks) {
+      const col = Math.floor(cx / MAZE_CELL);
+      const row = Math.floor(cy / MAZE_CELL);
+      if (row < 0 || row >= MAZE_GRID.length || col < 0 || col >= MAZE_GRID[0].length) return true;
+      if (MAZE_GRID[row][col] === 1) return true;
+    }
+    return false;
+  };
+
+  const nextX = mazePlayer.x + mx * mazePlayer.speed * dt;
+  if (!hitsWall(nextX, mazePlayer.y)) mazePlayer.x = nextX;
+
+  const nextY = mazePlayer.y + my * mazePlayer.speed * dt;
+  if (!hitsWall(mazePlayer.x, nextY)) mazePlayer.y = nextY;
+
+  const col = Math.floor(mazePlayer.x / MAZE_CELL);
+  const row = Math.floor(mazePlayer.y / MAZE_CELL);
+  if (MAZE_GRID[row] && MAZE_GRID[row][col] === 2) {
+    mazeCleared = true;
+  }
+}
+
+function drawMaze(time) {
+  ctx.fillStyle = "#06111c";
+  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+  for (let r = 0; r < MAZE_GRID.length; r++) {
+    for (let c = 0; c < MAZE_GRID[r].length; c++) {
+      const cell = MAZE_GRID[r][c];
+      const x = c * MAZE_CELL;
+      const y = r * MAZE_CELL;
+      if (cell === 1) {
+        ctx.fillStyle = "#184666";
+        ctx.fillRect(x, y, MAZE_CELL, MAZE_CELL);
+        ctx.strokeStyle = "#6ce8ff";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, MAZE_CELL - 1, MAZE_CELL - 1);
+      } else if (cell === 2) {
+        const pulse = 0.55 + Math.sin(time * 4) * 0.25;
+        ctx.fillStyle = `rgba(92, 255, 176, ${pulse})`;
+        ctx.fillRect(x + 3, y + 3, MAZE_CELL - 6, MAZE_CELL - 6);
+        ctx.fillStyle = "#06111c";
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("EXIT", x + MAZE_CELL / 2, y + MAZE_CELL / 2 + 3);
+        ctx.textAlign = "left";
+      }
+    }
+  }
+
+  // Player orb in maze
+  ctx.fillStyle = "#7ef0ff";
+  ctx.beginPath();
+  ctx.arc(mazePlayer.x, mazePlayer.y, mazePlayer.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  if (mazeCleared) {
+    ctx.fillStyle = "rgba(6, 18, 28, 0.82)";
+    ctx.fillRect(WORLD.width / 2 - 200, WORLD.height / 2 - 44, 400, 88);
+    ctx.strokeStyle = "#5cffb0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(WORLD.width / 2 - 200, WORLD.height / 2 - 44, 400, 88);
+    ctx.fillStyle = "#d8f4ff";
+    ctx.font = "700 22px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("FROZEN MAZE CLEARED", WORLD.width / 2, WORLD.height / 2 - 6);
+    ctx.fillStyle = "#7ef0ff";
+    ctx.font = "500 13px Segoe UI, sans-serif";
+    ctx.fillText("Press R to replay · M to return to Vault", WORLD.width / 2, WORLD.height / 2 + 22);
+    ctx.textAlign = "left";
+  }
+}
+
 let lastTime = 0;
 function loop(timestamp) {
   const time = timestamp / 1000;
   const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastTime) / 1000 || 0.016));
   lastTime = timestamp;
 
-  update(dt, time);
-  drawBackground(time);
-  drawRoom();
-  drawForge(time);
-  drawParticles();
-  drawPlayer(time);
-  drawTempMeter();
+  if (mazeMode) {
+    updateMaze(dt);
+    drawMaze(time);
+  } else {
+    update(dt, time);
+    drawBackground(time);
+    drawRoom();
+    drawForge(time);
+    drawParticles();
+    drawPlayer(time);
+    drawTempMeter();
+  }
 
   requestAnimationFrame(loop);
 }
