@@ -28,6 +28,16 @@ const platforms = [
     phase: 0,
     dx: 0,
   },
+  {
+    x: 282,
+    y: 436,
+    w: 66,
+    h: 16,
+    type: "elevator",
+    minY: 256,
+    maxY: 436,
+    dy: 0,
+  },
 ];
 
 // Cryo-chasm floor gaps (between start deck, crate area, and bladder deck)
@@ -394,6 +404,11 @@ function update(dt, time) {
       const t = 0.5 - 0.5 * Math.cos(plat.phase);
       plat.x = plat.startX + (plat.endX - plat.startX) * t;
       plat.dx = plat.x - prevX;
+    } else if (plat.type === "elevator") {
+      const prevY = plat.y;
+      const targetY = plat.maxY - (plat.maxY - plat.minY) * avgPressure;
+      plat.y += (targetY - plat.y) * Math.min(1, dt * 3.5);
+      plat.dy = plat.y - prevY;
     } else if (plat.type === "ice") {
       if (plat.broken) {
         plat.respawnTimer -= dt;
@@ -1345,6 +1360,25 @@ function drawRoom() {
         ctx.closePath();
         ctx.fill();
       }
+    } else if (plat.type === "elevator") {
+      // Vertical pneumatic guide rails
+      ctx.strokeStyle = "rgba(95, 231, 255, 0.3)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(plat.x + 8, plat.minY);
+      ctx.lineTo(plat.x + 8, plat.maxY + plat.h);
+      ctx.moveTo(plat.x + plat.w - 8, plat.minY);
+      ctx.lineTo(plat.x + plat.w - 8, plat.maxY + plat.h);
+      ctx.stroke();
+
+      // Elevator platform
+      ctx.fillStyle = "#1c4a63";
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = "#7ef0ff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.fillStyle = "#5cffb0";
+      ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 3);
     } else if (plat.type === "moving") {
       // Pneumatic track rail
       ctx.strokeStyle = "rgba(95, 231, 255, 0.35)";
