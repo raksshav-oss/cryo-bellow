@@ -1712,15 +1712,18 @@ function drawHearths(time) {
   // Compact HUD readout on top-right
   const hx = WORLD.width - 216;
   const hy = 58;
-  ctx.fillStyle = "rgba(7, 19, 30, 0.8)";
-  ctx.fillRect(hx - 8, hy - 14, 174, 34);
-  ctx.strokeStyle = "rgba(255, 165, 80, 0.35)";
-  ctx.strokeRect(hx - 8, hy - 14, 174, 34);
+  const allBalanced = hearths.every((h) => h.temp >= 40 && h.temp <= 70);
+  ctx.fillStyle = "rgba(7, 19, 30, 0.84)";
+  ctx.fillRect(hx - 8, hy - 14, 174, 42);
+  ctx.strokeStyle = allBalanced ? "#5cffb0" : "rgba(255, 165, 80, 0.45)";
+  ctx.strokeRect(hx - 8, hy - 14, 174, 42);
   ctx.font = "700 9px Segoe UI, sans-serif";
+  ctx.fillStyle = allBalanced ? "#5cffb0" : "#ffaa44";
+  ctx.fillText(allBalanced ? "5 FORGES: BALANCED" : "5 FORGES: BALANCE", hx, hy - 2);
   hearths.forEach((h, idx) => {
     const ok = h.temp >= 40 && h.temp <= 70;
     ctx.fillStyle = ok ? "#5cffb0" : h.temp < 40 ? "#6ce8ff" : "#ff6b5a";
-    ctx.fillText(`${h.label}:${Math.round(h.temp)}`, hx + idx * 33, hy + 6);
+    ctx.fillText(`${h.label}:${Math.round(h.temp)}`, hx + idx * 33, hy + 16);
   });
 }
 
