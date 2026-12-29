@@ -1611,10 +1611,18 @@ function drawSixBladders() {
 
 function drawBoss(time) {
   if (boss.defeated) {
+    ctx.fillStyle = "rgba(6, 18, 28, 0.78)";
+    ctx.fillRect(WORLD.width / 2 - 210, 56, 420, 60);
+    ctx.strokeStyle = "#5cffb0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(WORLD.width / 2 - 210, 56, 420, 60);
     ctx.fillStyle = "#5cffb0";
-    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.font = "700 18px Segoe UI, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("FROST GUARDIAN DEFEATED", WORLD.width / 2, 74);
+    ctx.fillText("FINAL FROST BOSS DEFEATED!", WORLD.width / 2, 84);
+    ctx.fillStyle = "#d8f4ff";
+    ctx.font = "500 12px Segoe UI, sans-serif";
+    ctx.fillText("Press R to play again", WORLD.width / 2, 104);
     ctx.textAlign = "left";
     return;
   }
@@ -1630,7 +1638,7 @@ function drawBoss(time) {
   ctx.fillStyle = "#d8f4ff";
   ctx.font = "700 10px Segoe UI, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("FROST GUARDIAN", WORLD.width / 2, by - 3);
+  ctx.fillText("FINAL FROST BOSS · CRYO SOVEREIGN", WORLD.width / 2, by - 3);
   ctx.fillStyle = "#162938";
   ctx.fillRect(bx, by + 2, bw, 8);
   ctx.fillStyle = "#ff5f7e";
