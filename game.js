@@ -201,6 +201,19 @@ const iceObstacles = [
   { x: 545, y: 240, w: 30, h: 46, minY: 96, maxY: 270, speed: 115, dir: -1 },
 ];
 
+// Phase 19: Frost Enemy drone & ice bolts
+const frostEnemy = {
+  x: 420,
+  y: 126,
+  r: 18,
+  minX: 200,
+  maxX: 740,
+  speed: 85,
+  dir: 1,
+  fireTimer: 2.2,
+};
+const frostBolts = [];
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -796,6 +809,52 @@ function update(dt, time) {
       player.vy = 0;
       respawnFlash = 0.35;
       spawnFrostPuff(obs.x + obs.w / 2, obs.y + obs.h / 2, 10);
+    }
+  }
+
+  // Phase 19: Update frost enemy drone & projectiles
+  frostEnemy.x += frostEnemy.speed * frostEnemy.dir * dt;
+  if (frostEnemy.x < frostEnemy.minX) {
+    frostEnemy.x = frostEnemy.minX;
+    frostEnemy.dir = 1;
+  } else if (frostEnemy.x > frostEnemy.maxX) {
+    frostEnemy.x = frostEnemy.maxX;
+    frostEnemy.dir = -1;
+  }
+  if (!roomCleared) {
+    frostEnemy.fireTimer -= dt;
+    if (frostEnemy.fireTimer <= 0) {
+      frostEnemy.fireTimer = 2.6;
+      const dx = (player.x + player.w / 2) - frostEnemy.x;
+      const dy = (player.y + player.h / 2) - frostEnemy.y;
+      const len = Math.hypot(dx, dy) || 1;
+      frostBolts.push({
+        x: frostEnemy.x,
+        y: frostEnemy.y,
+        vx: (dx / len) * 210,
+        vy: (dy / len) * 210,
+        r: 6,
+      });
+    }
+  }
+  for (let i = frostBolts.length - 1; i >= 0; i--) {
+    const b = frostBolts[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (b.x < 0 || b.x > WORLD.width || b.y < 0 || b.y > WORLD.height) {
+      frostBolts.splice(i, 1);
+      continue;
+    }
+    const hitPlayer =
+      Math.hypot(b.x - (player.x + player.w / 2), b.y - (player.y + player.h / 2)) < b.r + 16;
+    if (hitPlayer && !roomCleared) {
+      frostBolts.splice(i, 1);
+      player.x = safeSpawn.x;
+      player.y = safeSpawn.y - 6;
+      player.vx = 0;
+      player.vy = 0;
+      respawnFlash = 0.35;
+      spawnFrostPuff(b.x, b.y, 10);
     }
   }
 
@@ -1421,6 +1480,48 @@ function drawRoom() {
   }
 }
 
+function drawFrostEnemy(time) {
+  const bob = Math.sin(time * 4) * 5;
+  const ex = frostEnemy.x;
+  const ey = frostEnemy.y + bob;
+
+  // Aura
+  ctx.fillStyle = "rgba(120, 210, 255, 0.22)";
+  ctx.beginPath();
+  ctx.arc(ex, ey, frostEnemy.r + 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Diamond cryo drone body
+  ctx.fillStyle = "#193e5c";
+  ctx.strokeStyle = "#8af4ff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(ex, ey - frostEnemy.r);
+  ctx.lineTo(ex + frostEnemy.r, ey);
+  ctx.lineTo(ex, ey + frostEnemy.r);
+  ctx.lineTo(ex - frostEnemy.r, ey);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Glowing hostile eye
+  ctx.fillStyle = "#ff5f7e";
+  ctx.beginPath();
+  ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Frost bolts
+  for (const b of frostBolts) {
+    ctx.fillStyle = "#b8f7ff";
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ff5f7e";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
 function drawIceObstacles() {
   for (const obs of iceObstacles) {
     const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
@@ -1683,6 +1784,7 @@ function loop(timestamp) {
     drawFrostValves();
     drawRoom();
     drawIceObstacles();
+    drawFrostEnemy(time);
     drawForge(time);
     drawParticles();
     drawPlayer(time);
