@@ -12,9 +12,9 @@ const WORLD = {
 
 // Cryogenic room platforms (catwalks, cryo-crate, ice platforms, moving pneumatic platform, upper deck)
 const platforms = [
-  { x: 140, y: 372, w: 150, h: 18, type: "ice" },
+  { x: 140, y: 372, w: 150, h: 18, type: "ice", crackTimer: 0, broken: false, respawnTimer: 0 },
   { x: 355, y: 312, w: 170, h: 18, type: "catwalk" },
-  { x: 595, y: 368, w: 140, h: 18, type: "ice" },
+  { x: 595, y: 368, w: 140, h: 18, type: "ice", crackTimer: 0, broken: false, respawnTimer: 0 },
   { x: 755, y: 278, w: 140, h: 18, type: "deck" },
   { x: 470, y: 404, w: 58, h: 48, type: "crate" },
   {
@@ -136,6 +136,13 @@ function resetRoom() {
   airBlasts.length = 0;
   tempState.value = 55;
   embers.length = 0;
+  for (const plat of platforms) {
+    if (plat.type === "ice") {
+      plat.crackTimer = 0;
+      plat.broken = false;
+      plat.respawnTimer = 0;
+    }
+  }
 }
 
 const player = {
@@ -287,16 +294,31 @@ function update(dt, time) {
     }
   }
 
-  // Update air-pressure-powered moving platforms
+  // Update air-pressure-powered moving platforms & breaking ice floors
   const avgPressure = (airBladder.pressure + airBladder2.pressure) * 0.5;
   for (const plat of platforms) {
-    if (plat.type !== "moving") continue;
-    const prevX = plat.x;
-    const speed = 0.45 + avgPressure * 1.35;
-    plat.phase += dt * speed;
-    const t = 0.5 - 0.5 * Math.cos(plat.phase);
-    plat.x = plat.startX + (plat.endX - plat.startX) * t;
-    plat.dx = plat.x - prevX;
+    if (plat.type === "moving") {
+      const prevX = plat.x;
+      const speed = 0.45 + avgPressure * 1.35;
+      plat.phase += dt * speed;
+      const t = 0.5 - 0.5 * Math.cos(plat.phase);
+      plat.x = plat.startX + (plat.endX - plat.startX) * t;
+      plat.dx = plat.x - prevX;
+    } else if (plat.type === "ice") {
+      if (plat.broken) {
+        plat.respawnTimer -= dt;
+        if (plat.respawnTimer <= 0) {
+          plat.broken = false;
+          plat.crackTimer = 0;
+          spawnFrostPuff(plat.x + plat.w / 2, plat.y + plat.h / 2, 8);
+        }
+      } else if (plat.crackTimer >= 0.85) {
+        plat.broken = true;
+        plat.respawnTimer = 3.5;
+        spawnFrostPuff(plat.x + plat.w * 0.25, plat.y + 8, 8);
+        spawnFrostPuff(plat.x + plat.w * 0.75, plat.y + 8, 8);
+      }
+    }
   }
 
   // Vertical movement & ceiling/platform/ground collision
@@ -310,6 +332,7 @@ function update(dt, time) {
   }
 
   for (const plat of platforms) {
+    if (plat.broken) continue;
     const overlapsX = player.x < plat.x + plat.w && player.x + player.w > plat.x;
     if (!overlapsX) continue;
 
@@ -325,6 +348,9 @@ function update(dt, time) {
       player.onGround = true;
       if (plat.type === "moving" && plat.dx) {
         player.x += plat.dx;
+      }
+      if (plat.type === "ice") {
+        plat.crackTimer += dt;
       }
     } else if (player.vy < 0 && player.y <= plat.y + plat.h && prevBottom > plat.y + plat.h) {
       // Head bump on underside
@@ -967,21 +993,51 @@ function drawRoom() {
       ctx.fillStyle = "#7ef0ff";
       ctx.fillRect(plat.x, plat.y, plat.w, 3);
     } else if (plat.type === "ice") {
+      if (plat.broken) {
+        // Faint regenerating outline
+        ctx.strokeStyle = "rgba(126, 240, 255, 0.28)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+        ctx.setLineDash([]);
+        continue;
+      }
+
+      const crackRatio = Math.min(1, plat.crackTimer / 0.85);
+      const shakeX = crackRatio > 0 ? (Math.random() - 0.5) * 4 * crackRatio : 0;
+      const px = plat.x + shakeX;
+
       // Glossy translucent ice platform with icicles
       const iceGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
-      iceGrad.addColorStop(0, "#b8f7ff");
+      iceGrad.addColorStop(0, crackRatio > 0.5 ? "#e6fcff" : "#b8f7ff");
       iceGrad.addColorStop(0.45, "#59c6e8");
       iceGrad.addColorStop(1, "#1e6e94");
       ctx.fillStyle = iceGrad;
-      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.fillRect(px, plat.y, plat.w, plat.h);
       ctx.strokeStyle = "#dffbff";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeRect(px, plat.y, plat.w, plat.h);
+
+      // Fracture lines as ice breaks
+      if (crackRatio > 0.05) {
+        ctx.strokeStyle = `rgba(10, 42, 64, ${0.4 + crackRatio * 0.55})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px + plat.w * 0.3, plat.y);
+        ctx.lineTo(px + plat.w * 0.38, plat.y + plat.h * 0.6);
+        ctx.lineTo(px + plat.w * 0.32, plat.y + plat.h);
+        if (crackRatio > 0.35) {
+          ctx.moveTo(px + plat.w * 0.68, plat.y);
+          ctx.lineTo(px + plat.w * 0.6, plat.y + plat.h * 0.55);
+          ctx.lineTo(px + plat.w * 0.72, plat.y + plat.h);
+        }
+        ctx.stroke();
+      }
 
       // Hanging icicles
       ctx.fillStyle = "rgba(175, 242, 255, 0.72)";
-      for (let ix = plat.x + 14; ix < plat.x + plat.w - 14; ix += 26) {
-        const drop = 8 + ((ix * 7) % 10);
+      for (let ix = px + 14; ix < px + plat.w - 14; ix += 26) {
+        const drop = 8 + ((Math.floor(ix) * 7) % 10);
         ctx.beginPath();
         ctx.moveTo(ix - 4, plat.y + plat.h);
         ctx.lineTo(ix + 4, plat.y + plat.h);
