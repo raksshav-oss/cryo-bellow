@@ -10,13 +10,24 @@ const WORLD = {
   gravity: 1680,
 };
 
-// Cryogenic room platforms (catwalks, cryo-crate, ice platforms, upper deck)
+// Cryogenic room platforms (catwalks, cryo-crate, ice platforms, moving pneumatic platform, upper deck)
 const platforms = [
   { x: 140, y: 372, w: 150, h: 18, type: "ice" },
   { x: 355, y: 312, w: 170, h: 18, type: "catwalk" },
   { x: 595, y: 368, w: 140, h: 18, type: "ice" },
   { x: 755, y: 278, w: 140, h: 18, type: "deck" },
   { x: 470, y: 404, w: 58, h: 48, type: "crate" },
+  {
+    x: 545,
+    y: 256,
+    w: 112,
+    h: 16,
+    type: "moving",
+    startX: 540,
+    endX: 640,
+    phase: 0,
+    dx: 0,
+  },
 ];
 
 // Cryo-chasm floor gaps (between start deck, crate area, and bladder deck)
@@ -276,6 +287,18 @@ function update(dt, time) {
     }
   }
 
+  // Update air-pressure-powered moving platforms
+  const avgPressure = (airBladder.pressure + airBladder2.pressure) * 0.5;
+  for (const plat of platforms) {
+    if (plat.type !== "moving") continue;
+    const prevX = plat.x;
+    const speed = 0.45 + avgPressure * 1.35;
+    plat.phase += dt * speed;
+    const t = 0.5 - 0.5 * Math.cos(plat.phase);
+    plat.x = plat.startX + (plat.endX - plat.startX) * t;
+    plat.dx = plat.x - prevX;
+  }
+
   // Vertical movement & ceiling/platform/ground collision
   const prevBottom = player.y + player.h;
   player.y += player.vy * dt;
@@ -300,6 +323,9 @@ function update(dt, time) {
       player.y = plat.y - player.h;
       player.vy = 0;
       player.onGround = true;
+      if (plat.type === "moving" && plat.dx) {
+        player.x += plat.dx;
+      }
     } else if (player.vy < 0 && player.y <= plat.y + plat.h && prevBottom > plat.y + plat.h) {
       // Head bump on underside
       player.y = plat.y + plat.h;
@@ -963,6 +989,27 @@ function drawRoom() {
         ctx.closePath();
         ctx.fill();
       }
+    } else if (plat.type === "moving") {
+      // Pneumatic track rail
+      ctx.strokeStyle = "rgba(95, 231, 255, 0.35)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(plat.startX, plat.y + plat.h / 2);
+      ctx.lineTo(plat.endX + plat.w, plat.y + plat.h / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Moving platform body
+      ctx.fillStyle = "#1c4a63";
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = "#7ef0ff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+      // Glowing pneumatic rim
+      ctx.fillStyle = "#5cffb0";
+      ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 3);
     } else {
       // Metal cryogenic catwalk / observation deck
       ctx.fillStyle = "#17364d";
