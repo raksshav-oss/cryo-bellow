@@ -58,6 +58,15 @@ const pressureSwitch = {
   pressAmount: 0, // 0..1
 };
 
+const pressureSwitch2 = {
+  x: 623,
+  y: 368 - 12,
+  w: 84,
+  h: 12,
+  pressed: false,
+  pressAmount: 0, // 0..1
+};
+
 const frozenDoor = {
   x: WORLD.width - WORLD.wallPadding - 58,
   y: 278 - 104,
@@ -97,6 +106,8 @@ function resetRoom() {
   airBladder.pumping = false;
   pressureSwitch.pressed = false;
   pressureSwitch.pressAmount = 0;
+  pressureSwitch2.pressed = false;
+  pressureSwitch2.pressAmount = 0;
   frozenDoor.openAmount = 0;
   frozenDoor.unlocked = false;
   roomCleared = false;
@@ -380,7 +391,7 @@ function update(dt, time) {
     }
   }
 
-  // Pressure switch check (on mid catwalk)
+  // Pressure switch 1 check (on mid catwalk)
   const onSwitch =
     playerCenterX >= pressureSwitch.x &&
     playerCenterX <= pressureSwitch.x + pressureSwitch.w &&
@@ -392,8 +403,20 @@ function update(dt, time) {
   const targetPress = pressureSwitch.pressed ? 1 : 0;
   pressureSwitch.pressAmount += (targetPress - pressureSwitch.pressAmount) * Math.min(1, dt * 10);
 
-  // Unlock frozen door once BOTH air bladder is pressurized and switch is pressed
-  if (airBladder.pressure >= 0.99 && pressureSwitch.pressed) {
+  // Pressure switch 2 check (on mid-right ice platform)
+  const onSwitch2 =
+    playerCenterX >= pressureSwitch2.x &&
+    playerCenterX <= pressureSwitch2.x + pressureSwitch2.w &&
+    Math.abs(playerBottom - 368) < 8;
+
+  if (onSwitch2) {
+    pressureSwitch2.pressed = true;
+  }
+  const targetPress2 = pressureSwitch2.pressed ? 1 : 0;
+  pressureSwitch2.pressAmount += (targetPress2 - pressureSwitch2.pressAmount) * Math.min(1, dt * 10);
+
+  // Unlock exit gate once air bladder is pressurized AND BOTH switches are pressed
+  if (airBladder.pressure >= 0.99 && pressureSwitch.pressed && pressureSwitch2.pressed) {
     frozenDoor.unlocked = true;
   }
 
@@ -782,13 +805,36 @@ function drawRoom() {
   ctx.arc(doorX + frozenDoor.w / 2, doorY - 12, 5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Pressure switch on mid catwalk
+  // Pressure switch 1 on mid catwalk
   const swDrop = pressureSwitch.pressAmount * 7;
   ctx.fillStyle = pressureSwitch.pressed ? "#5cffb0" : "#ffaa44";
   ctx.fillRect(pressureSwitch.x, pressureSwitch.y + swDrop, pressureSwitch.w, pressureSwitch.h - swDrop);
   ctx.strokeStyle = "#0b1e2e";
   ctx.lineWidth = 1.5;
   ctx.strokeRect(pressureSwitch.x, pressureSwitch.y + swDrop, pressureSwitch.w, pressureSwitch.h - swDrop);
+  ctx.fillStyle = pressureSwitch.pressed ? "#5cffb0" : "#d8f4ff";
+  ctx.font = "700 10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("SW-1", pressureSwitch.x + pressureSwitch.w / 2, pressureSwitch.y - 6);
+
+  // Pressure switch 2 on mid-right ice platform
+  const sw2Drop = pressureSwitch2.pressAmount * 7;
+  ctx.fillStyle = pressureSwitch2.pressed ? "#5cffb0" : "#ffaa44";
+  ctx.fillRect(pressureSwitch2.x, pressureSwitch2.y + sw2Drop, pressureSwitch2.w, pressureSwitch2.h - sw2Drop);
+  ctx.strokeStyle = "#0b1e2e";
+  ctx.strokeRect(pressureSwitch2.x, pressureSwitch2.y + sw2Drop, pressureSwitch2.w, pressureSwitch2.h - sw2Drop);
+  ctx.fillStyle = pressureSwitch2.pressed ? "#5cffb0" : "#d8f4ff";
+  ctx.fillText("SW-2", pressureSwitch2.x + pressureSwitch2.w / 2, pressureSwitch2.y - 6);
+  ctx.textAlign = "left";
+
+  // Conduit line from SW-2 to exit gate
+  ctx.strokeStyle = pressureSwitch2.pressed ? "#5fe7ff" : "#1f4d66";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pressureSwitch2.x + pressureSwitch2.w, 368 + 9);
+  ctx.lineTo(frozenDoor.x + 40, 368 + 9);
+  ctx.lineTo(frozenDoor.x + 40, frozenDoor.y + frozenDoor.h);
+  ctx.stroke();
 
   // Air bladder on lower floor
   const inflate = airBladder.pressure * 16;
@@ -939,10 +985,10 @@ function drawParticles() {
     ctx.fillStyle = "#d8f4ff";
     ctx.font = "700 22px Segoe UI, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("VAULT A-01 UNLOCKED", WORLD.width / 2, WORLD.height / 2 - 6);
+    ctx.fillText("LEVEL 1 COMPLETE", WORLD.width / 2, WORLD.height / 2 - 6);
     ctx.fillStyle = "#7ef0ff";
     ctx.font = "500 13px Segoe UI, sans-serif";
-    ctx.fillText("Press R to reset the room", WORLD.width / 2, WORLD.height / 2 + 22);
+    ctx.fillText("Exit gate cleared — Press R to play again", WORLD.width / 2, WORLD.height / 2 + 22);
     ctx.textAlign = "left";
   }
 }
