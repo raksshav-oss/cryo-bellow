@@ -171,10 +171,11 @@ const tempState = {
 
 const embers = [];
 
-// Phase 13: Rotating Frost Valves (keep aligned inside the top green arc with E)
+// Phase 13/14: Three Rotating Pressure/Frost Valves (keep aligned inside top green arc with E)
 const frostValves = [
   { x: 245, y: 270, angle: 0.25, driftSpeed: 0.28, label: "V-1" },
-  { x: 718, y: 270, angle: -0.35, driftSpeed: -0.32, label: "V-2" },
+  { x: 480, y: 215, angle: 0.15, driftSpeed: -0.24, label: "V-2" },
+  { x: 718, y: 270, angle: -0.35, driftSpeed: 0.32, label: "V-3" },
 ];
 
 function resetRoom() {
@@ -686,7 +687,8 @@ function update(dt, time) {
       maxLife: 1.1,
     });
   }
-  // Phase 13: Update rotating frost valves
+  // Phase 13/14: Update rotating pressure valves & apply thermal stability effect
+  let unalignedValves = 0;
   for (const v of frostValves) {
     const nearValve = Math.hypot(playerCenterX - v.x, (player.y + player.h / 2) - v.y) < 92;
     if (nearValve && keys.pump) {
@@ -697,6 +699,14 @@ function update(dt, time) {
       if (v.angle > Math.PI) v.angle -= Math.PI * 2;
       if (v.angle < -Math.PI) v.angle += Math.PI * 2;
     }
+    if (Math.abs(v.angle) >= 0.45) {
+      unalignedValves++;
+    }
+  }
+  if (unalignedValves > 0) {
+    const extraCool = unalignedValves * 0.9 * dt;
+    tempState.value = Math.max(0, tempState.value - extraCool);
+    tempState.value2 = Math.max(0, tempState.value2 - extraCool);
   }
 
   for (let i = embers.length - 1; i >= 0; i--) {
