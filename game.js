@@ -111,7 +111,7 @@ const frozenDoor = {
 let roomCleared = false;
 const airBlasts = [];
 
-// Phase 5: Thermal Forge & Temperature Meter
+// Phase 5/11: Two Connected Thermal Forges & Temperature Meters
 const forge = {
   x: 88,
   y: WORLD.groundY - 68,
@@ -120,8 +120,17 @@ const forge = {
   heatGlow: 0,
 };
 
+const forge2 = {
+  x: 854,
+  y: WORLD.groundY - 68,
+  w: 62,
+  h: 68,
+  heatGlow: 0,
+};
+
 const tempState = {
-  value: 55, // 0 = freezing, 100 = overheat, optimal = 40..70
+  value: 55, // Forge A (0..100)
+  value2: 45, // Forge B (0..100)
   minOptimal: 40,
   maxOptimal: 70,
 };
@@ -152,6 +161,7 @@ function resetRoom() {
   roomCleared = false;
   airBlasts.length = 0;
   tempState.value = 55;
+  tempState.value2 = 45;
   embers.length = 0;
   for (const plat of platforms) {
     if (plat.type === "ice") {
@@ -576,27 +586,50 @@ function update(dt, time) {
     if (b.life <= 0) airBlasts.splice(i, 1);
   }
 
-  // --- Phase 5: Forge & Temperature Meter ---
+  // --- Phase 5/11: Two Connected Forges & Temperature Balance ---
   const forgeCenterX = forge.x + forge.w / 2;
-  const distToForge = Math.hypot(playerCenterX - forgeCenterX, playerBottom - WORLD.groundY);
-  const nearForge = distToForge < 105;
+  const forge2CenterX = forge2.x + forge2.w / 2;
+  const nearForge = Math.hypot(playerCenterX - forgeCenterX, playerBottom - WORLD.groundY) < 105;
+  const nearForge2 = Math.hypot(playerCenterX - forge2CenterX, playerBottom - WORLD.groundY) < 105;
 
   if (nearForge) {
-    const warmRate = keys.pump ? 22 : 12;
-    tempState.value = Math.min(100, tempState.value + warmRate * dt);
+    tempState.value = Math.min(100, tempState.value + (keys.pump ? 22 : 12) * dt);
     forge.heatGlow += (1 - forge.heatGlow) * Math.min(1, dt * 6);
   } else {
-    // Vault cold slowly drops temperature; pumping air bladder cools slightly faster
-    const coolRate = airBladder.pumping ? 6.5 : 3.2;
-    tempState.value = Math.max(0, tempState.value - coolRate * dt);
+    tempState.value = Math.max(0, tempState.value - (airBladder.pumping ? 6 : 2.8) * dt);
     forge.heatGlow += (0.45 - forge.heatGlow) * Math.min(1, dt * 3);
   }
 
-  // Spawn rising forge embers
-  if (Math.random() < dt * (nearForge ? 16 : 7)) {
+  if (nearForge2) {
+    tempState.value2 = Math.min(100, tempState.value2 + (keys.pump ? 22 : 12) * dt);
+    forge2.heatGlow += (1 - forge2.heatGlow) * Math.min(1, dt * 6);
+  } else {
+    tempState.value2 = Math.max(0, tempState.value2 - (airBladder2.pumping ? 6 : 2.8) * dt);
+    forge2.heatGlow += (0.45 - forge2.heatGlow) * Math.min(1, dt * 3);
+  }
+
+  // Heat equalization across the connecting thermal pipe
+  const tempDiff = tempState.value - tempState.value2;
+  const heatTransfer = tempDiff * Math.min(1, dt * 0.45);
+  tempState.value = Math.max(0, Math.min(100, tempState.value - heatTransfer));
+  tempState.value2 = Math.max(0, Math.min(100, tempState.value2 + heatTransfer));
+
+  // Spawn rising forge embers from both forges
+  if (Math.random() < dt * (nearForge ? 16 : 6)) {
     embers.push({
       x: forge.x + 14 + Math.random() * (forge.w - 28),
       y: forge.y + 38,
+      vx: (Math.random() - 0.5) * 18,
+      vy: -36 - Math.random() * 42,
+      r: 1.5 + Math.random() * 2.2,
+      life: 0.65 + Math.random() * 0.45,
+      maxLife: 1.1,
+    });
+  }
+  if (Math.random() < dt * (nearForge2 ? 16 : 6)) {
+    embers.push({
+      x: forge2.x + 14 + Math.random() * (forge2.w - 28),
+      y: forge2.y + 38,
       vx: (Math.random() - 0.5) * 18,
       vy: -36 - Math.random() * 42,
       r: 1.5 + Math.random() * 2.2,
@@ -757,45 +790,51 @@ function drawBackground(time) {
   }
 }
 
-function drawForge(time) {
-  const pulse = 0.8 + Math.sin(time * 5.2) * 0.15;
+function drawSingleForge(f, time, offset) {
+  const pulse = 0.8 + Math.sin(time * 5.2 + offset) * 0.15;
 
-  // Warm radial glow around forge
-  const glow = ctx.createRadialGradient(
-    forge.x + forge.w / 2,
-    forge.y + 42,
-    8,
-    forge.x + forge.w / 2,
-    forge.y + 42,
-    115
-  );
+  const glow = ctx.createRadialGradient(f.x + f.w / 2, f.y + 42, 8, f.x + f.w / 2, f.y + 42, 115);
   glow.addColorStop(0, `rgba(255, 145, 55, ${0.38 * pulse})`);
   glow.addColorStop(1, "rgba(255, 110, 30, 0)");
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(forge.x + forge.w / 2, forge.y + 42, 115, 0, Math.PI * 2);
+  ctx.arc(f.x + f.w / 2, f.y + 42, 115, 0, Math.PI * 2);
   ctx.fill();
 
-  // Forge body
   ctx.fillStyle = "#1b2833";
-  ctx.fillRect(forge.x, forge.y, forge.w, forge.h);
+  ctx.fillRect(f.x, f.y, f.w, f.h);
   ctx.strokeStyle = "#485e70";
   ctx.lineWidth = 2;
-  ctx.strokeRect(forge.x, forge.y, forge.w, forge.h);
+  ctx.strokeRect(f.x, f.y, f.w, f.h);
 
-  // Chimney cap
   ctx.fillStyle = "#142029";
-  ctx.fillRect(forge.x + 14, forge.y - 16, forge.w - 28, 16);
+  ctx.fillRect(f.x + 14, f.y - 16, f.w - 28, 16);
 
-  // Hearth fire opening
-  const fireGrad = ctx.createLinearGradient(0, forge.y + 26, 0, forge.y + forge.h - 4);
+  const fireGrad = ctx.createLinearGradient(0, f.y + 26, 0, f.y + f.h - 4);
   fireGrad.addColorStop(0, "#ffe066");
   fireGrad.addColorStop(0.45, "#ff7b29");
   fireGrad.addColorStop(1, "#a8240c");
   ctx.fillStyle = fireGrad;
   ctx.beginPath();
-  ctx.roundRect(forge.x + 10, forge.y + 28, forge.w - 20, forge.h - 32, [12, 12, 0, 0]);
+  ctx.roundRect(f.x + 10, f.y + 28, f.w - 20, f.h - 32, [12, 12, 0, 0]);
   ctx.fill();
+}
+
+function drawForge(time) {
+  // Thermal connecting pipe running along the lower floor between Forge A and Forge B
+  const balanced =
+    Math.abs(tempState.value - tempState.value2) <= 12 &&
+    tempState.value >= tempState.minOptimal &&
+    tempState.value <= tempState.maxOptimal;
+  ctx.strokeStyle = balanced ? "#ffaa44" : "rgba(255, 130, 50, 0.35)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(forge.x + forge.w, WORLD.groundY - 4);
+  ctx.lineTo(forge2.x, WORLD.groundY - 4);
+  ctx.stroke();
+
+  drawSingleForge(forge, time, 0);
+  drawSingleForge(forge2, time, 1.8);
 
   // Rising embers
   for (const e of embers) {
@@ -811,60 +850,46 @@ function drawTempMeter() {
   const x = 48;
   const y = 62;
   const w = 186;
-  const h = 14;
+  const h = 11;
 
   // Panel backing
-  ctx.fillStyle = "rgba(7, 19, 30, 0.8)";
-  ctx.fillRect(x - 10, y - 22, w + 20, 48);
+  ctx.fillStyle = "rgba(7, 19, 30, 0.82)";
+  ctx.fillRect(x - 10, y - 22, w + 20, 66);
   ctx.strokeStyle = "rgba(95, 231, 255, 0.35)";
   ctx.lineWidth = 1;
-  ctx.strokeRect(x - 10, y - 22, w + 20, 48);
+  ctx.strokeRect(x - 10, y - 22, w + 20, 66);
 
-  const isCold = tempState.value < tempState.minOptimal;
-  const isHot = tempState.value > tempState.maxOptimal;
-  const statusText = isCold ? "FREEZING" : isHot ? "OVERHEAT" : "OPTIMAL HEAT";
-  const statusColor = isCold ? "#6ce8ff" : isHot ? "#ff6b5a" : "#5cffb0";
+  const balanced =
+    Math.abs(tempState.value - tempState.value2) <= 12 &&
+    tempState.value >= tempState.minOptimal &&
+    tempState.value <= tempState.maxOptimal &&
+    tempState.value2 >= tempState.minOptimal &&
+    tempState.value2 <= tempState.maxOptimal;
 
-  ctx.font = "700 11px Segoe UI, sans-serif";
+  ctx.font = "700 10px Segoe UI, sans-serif";
   ctx.fillStyle = "#d8f4ff";
-  ctx.fillText("FORGE TEMP", x, y - 8);
+  ctx.fillText("FORGES A / B", x, y - 8);
   ctx.textAlign = "right";
-  ctx.fillStyle = statusColor;
-  ctx.fillText(statusText, x + w, y - 8);
+  ctx.fillStyle = balanced ? "#5cffb0" : "#ffaa44";
+  ctx.fillText(balanced ? "BALANCED" : "UNBALANCED", x + w, y - 8);
   ctx.textAlign = "left";
 
-  // Meter track
-  ctx.fillStyle = "#0e2233";
-  ctx.fillRect(x, y, w, h);
+  const drawBar = (val, barY) => {
+    const isCold = val < tempState.minOptimal;
+    const isHot = val > tempState.maxOptimal;
+    const color = isCold ? "#6ce8ff" : isHot ? "#ff6b5a" : "#5cffb0";
+    ctx.fillStyle = "#0e2233";
+    ctx.fillRect(x, barY, w, h);
+    const optX = x + (tempState.minOptimal / 100) * w;
+    const optW = ((tempState.maxOptimal - tempState.minOptimal) / 100) * w;
+    ctx.fillStyle = "rgba(92, 255, 176, 0.18)";
+    ctx.fillRect(optX, barY, optW, h);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, barY + 2, (val / 100) * w, h - 4);
+  };
 
-  // Target optimal zone highlight (40%..70%)
-  const optX = x + (tempState.minOptimal / 100) * w;
-  const optW = ((tempState.maxOptimal - tempState.minOptimal) / 100) * w;
-  ctx.fillStyle = "rgba(92, 255, 176, 0.22)";
-  ctx.fillRect(optX, y, optW, h);
-
-  // Current temp fill
-  const fillW = (tempState.value / 100) * w;
-  ctx.fillStyle = statusColor;
-  ctx.fillRect(x, y + 2, fillW, h - 4);
-
-  // Optimal zone borders
-  ctx.strokeStyle = "rgba(92, 255, 176, 0.7)";
-  ctx.beginPath();
-  ctx.moveTo(optX, y - 2);
-  ctx.lineTo(optX, y + h + 2);
-  ctx.moveTo(optX + optW, y - 2);
-  ctx.lineTo(optX + optW, y + h + 2);
-  ctx.stroke();
-
-  // Subtle screen tint if outside safe zone
-  if (isCold) {
-    ctx.fillStyle = "rgba(95, 220, 255, 0.08)";
-    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-  } else if (isHot) {
-    ctx.fillStyle = "rgba(255, 100, 60, 0.08)";
-    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-  }
+  drawBar(tempState.value, y);
+  drawBar(tempState.value2, y + 18);
 }
 
 function drawRoom() {
