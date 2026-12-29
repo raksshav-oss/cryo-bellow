@@ -6,8 +6,18 @@ const WORLD = {
   height: canvas.height,
   groundY: 452,
   wallPadding: 34,
+  ceilingY: 48,
   gravity: 1680,
 };
+
+// Basic cryogenic room platforms (catwalks, cryo-crate, upper deck)
+const platforms = [
+  { x: 140, y: 372, w: 150, h: 18, type: "catwalk" },
+  { x: 355, y: 312, w: 170, h: 18, type: "catwalk" },
+  { x: 595, y: 368, w: 140, h: 18, type: "catwalk" },
+  { x: 755, y: 278, w: 140, h: 18, type: "deck" },
+  { x: 470, y: 404, w: 58, h: 48, type: "crate" },
+];
 
 const keys = {
   left: false,
@@ -132,10 +142,8 @@ function update(dt, time) {
   const wasOnGround = player.onGround;
   player.vy += WORLD.gravity * dt;
 
+  // Horizontal movement & side collision with room walls and solid blocks
   player.x += player.vx * dt;
-  player.y += player.vy * dt;
-
-  // Vault side wall bounds
   const minX = WORLD.wallPadding;
   const maxX = WORLD.width - WORLD.wallPadding - player.w;
   if (player.x < minX) {
@@ -144,6 +152,54 @@ function update(dt, time) {
   } else if (player.x > maxX) {
     player.x = maxX;
     player.vx = 0;
+  }
+
+  for (const plat of platforms) {
+    if (
+      player.x < plat.x + plat.w &&
+      player.x + player.w > plat.x &&
+      player.y < plat.y + plat.h &&
+      player.y + player.h > plat.y
+    ) {
+      if (player.vx > 0) {
+        player.x = plat.x - player.w;
+        player.vx = 0;
+      } else if (player.vx < 0) {
+        player.x = plat.x + plat.w;
+        player.vx = 0;
+      }
+    }
+  }
+
+  // Vertical movement & ceiling/platform/ground collision
+  const prevBottom = player.y + player.h;
+  player.y += player.vy * dt;
+  player.onGround = false;
+
+  if (player.y < WORLD.ceilingY) {
+    player.y = WORLD.ceilingY;
+    if (player.vy < 0) player.vy = 0;
+  }
+
+  for (const plat of platforms) {
+    const overlapsX = player.x < plat.x + plat.w && player.x + player.w > plat.x;
+    if (!overlapsX) continue;
+
+    // Landing on top of platform
+    if (player.vy >= 0 && prevBottom <= plat.y + 8 && player.y + player.h >= plat.y) {
+      if (!wasOnGround && player.vy > 180) {
+        player.squashX = 1.18;
+        player.squashY = 0.84;
+        spawnFrostPuff(player.x + player.w / 2, plat.y, 8);
+      }
+      player.y = plat.y - player.h;
+      player.vy = 0;
+      player.onGround = true;
+    } else if (player.vy < 0 && player.y <= plat.y + plat.h && prevBottom > plat.y + plat.h) {
+      // Head bump on underside
+      player.y = plat.y + plat.h;
+      player.vy = 0;
+    }
   }
 
   // Ground collision
@@ -156,8 +212,6 @@ function update(dt, time) {
     player.y = WORLD.groundY - player.h;
     player.vy = 0;
     player.onGround = true;
-  } else {
-    player.onGround = false;
   }
 
   // Walk cycle animation
@@ -315,6 +369,73 @@ function drawBackground(time) {
   ctx.fillRect(0, WORLD.groundY - 40, WORLD.width, 40);
 }
 
+function drawRoom() {
+  // Entrance bulkhead door (left)
+  ctx.fillStyle = "#10283a";
+  ctx.fillRect(WORLD.wallPadding, WORLD.groundY - 108, 46, 108);
+  ctx.strokeStyle = "#3a88a8";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(WORLD.wallPadding, WORLD.groundY - 108, 46, 108);
+  ctx.fillStyle = "rgba(95, 231, 255, 0.2)";
+  ctx.fillRect(WORLD.wallPadding + 8, WORLD.groundY - 94, 30, 12);
+
+  // Airlock exit door on upper right deck
+  const doorX = WORLD.width - WORLD.wallPadding - 58;
+  const doorY = 278 - 104;
+  ctx.fillStyle = "#0a1c29";
+  ctx.fillRect(doorX, doorY, 52, 104);
+  ctx.strokeStyle = "#5fe7ff";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(doorX, doorY, 52, 104);
+  ctx.fillStyle = "rgba(95, 231, 255, 0.28)";
+  ctx.fillRect(doorX + 10, doorY + 12, 32, 8);
+  ctx.fillStyle = "#7ef0ff";
+  ctx.beginPath();
+  ctx.arc(doorX + 10, doorY + 58, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Room platforms
+  for (const plat of platforms) {
+    if (plat.type === "crate") {
+      ctx.fillStyle = "#18374d";
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = "#4fa4c4";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+      // Cross brace
+      ctx.strokeStyle = "rgba(95, 231, 255, 0.28)";
+      ctx.beginPath();
+      ctx.moveTo(plat.x + 8, plat.y + 8);
+      ctx.lineTo(plat.x + plat.w - 8, plat.y + plat.h - 8);
+      ctx.moveTo(plat.x + plat.w - 8, plat.y + 8);
+      ctx.lineTo(plat.x + 8, plat.y + plat.h - 8);
+      ctx.stroke();
+
+      // Frost top rim
+      ctx.fillStyle = "#7ef0ff";
+      ctx.fillRect(plat.x, plat.y, plat.w, 3);
+    } else {
+      // Metal cryogenic catwalk / observation deck
+      ctx.fillStyle = "#17364d";
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = "#2f7494";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+      // Glowing icy top edge
+      ctx.fillStyle = "#6ce8ff";
+      ctx.fillRect(plat.x, plat.y, plat.w, 3);
+
+      // Under-support struts
+      ctx.fillStyle = "rgba(120, 220, 250, 0.2)";
+      for (let sx = plat.x + 16; sx < plat.x + plat.w - 12; sx += 26) {
+        ctx.fillRect(sx, plat.y + 6, 8, plat.h - 9);
+      }
+    }
+  }
+}
+
 function drawParticles() {
   for (const p of dustParticles) {
     const alpha = Math.max(0, p.life / p.maxLife);
@@ -411,6 +532,7 @@ function loop(timestamp) {
 
   update(dt, time);
   drawBackground(time);
+  drawRoom();
   drawParticles();
   drawPlayer(time);
 
