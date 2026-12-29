@@ -23,7 +23,55 @@ const keys = {
   left: false,
   right: false,
   jump: false,
+  pump: false,
 };
+
+// Phase 3 interactive puzzle elements
+const airBladder = {
+  x: 610,
+  y: WORLD.groundY - 30,
+  w: 84,
+  h: 30,
+  pressure: 0, // 0..1
+  pumping: false,
+};
+
+const pressureSwitch = {
+  x: 398,
+  y: 312 - 12,
+  w: 84,
+  h: 12,
+  pressed: false,
+  pressAmount: 0, // 0..1
+};
+
+const frozenDoor = {
+  x: WORLD.width - WORLD.wallPadding - 58,
+  y: 278 - 104,
+  w: 52,
+  h: 104,
+  openAmount: 0, // 0 = closed/frozen, 1 = open
+  unlocked: false,
+};
+
+let roomCleared = false;
+const airBlasts = [];
+
+function resetRoom() {
+  player.x = 180;
+  player.y = WORLD.groundY - player.h;
+  player.vx = 0;
+  player.vy = 0;
+  player.onGround = false;
+  airBladder.pressure = 0;
+  airBladder.pumping = false;
+  pressureSwitch.pressed = false;
+  pressureSwitch.pressAmount = 0;
+  frozenDoor.openAmount = 0;
+  frozenDoor.unlocked = false;
+  roomCleared = false;
+  airBlasts.length = 0;
+}
 
 const player = {
   x: 180,
@@ -84,6 +132,8 @@ function handleKeyChange(e, isDown) {
 
   if (code === "ArrowLeft" || code === "KeyA") keys.left = isDown;
   if (code === "ArrowRight" || code === "KeyD") keys.right = isDown;
+  if (code === "KeyE" || code === "KeyF" || code === "ShiftLeft") keys.pump = isDown;
+  if (isDown && code === "KeyR") resetRoom();
 
   if (code === "Space" || code === "ArrowUp" || code === "KeyW") {
     if (isDown && !keys.jump) {
@@ -99,6 +149,7 @@ window.addEventListener("blur", () => {
   keys.left = false;
   keys.right = false;
   keys.jump = false;
+  keys.pump = false;
 });
 
 function update(dt, time) {
@@ -244,6 +295,78 @@ function update(dt, time) {
     p.life -= dt;
     if (p.life <= 0) dustParticles.splice(i, 1);
   }
+
+  // --- Phase 3: Air Bladder, Pressure Switch & Frozen Door ---
+  const playerCenterX = player.x + player.w / 2;
+  const playerBottom = player.y + player.h;
+
+  // Check if player is on or near the air bladder
+  const nearBladder =
+    playerCenterX >= airBladder.x - 16 &&
+    playerCenterX <= airBladder.x + airBladder.w + 16 &&
+    Math.abs(playerBottom - WORLD.groundY) < 16;
+
+  if (nearBladder && keys.pump) {
+    airBladder.pumping = true;
+    airBladder.pressure = Math.min(1, airBladder.pressure + dt * 0.72);
+    if (Math.random() < dt * 16) {
+      airBlasts.push({
+        x: airBladder.x + airBladder.w / 2 + (Math.random() - 0.5) * 40,
+        y: airBladder.y - airBladder.pressure * 14,
+        vx: (Math.random() - 0.5) * 40,
+        vy: -70 - Math.random() * 50,
+        r: 4 + Math.random() * 5,
+        life: 0.45,
+        maxLife: 0.45,
+      });
+    }
+  } else {
+    airBladder.pumping = false;
+    // Slowly deflate if door is not yet unlocked
+    if (!frozenDoor.unlocked && airBladder.pressure > 0) {
+      airBladder.pressure = Math.max(0, airBladder.pressure - dt * 0.1);
+    }
+  }
+
+  // Pressure switch check (on mid catwalk)
+  const onSwitch =
+    playerCenterX >= pressureSwitch.x &&
+    playerCenterX <= pressureSwitch.x + pressureSwitch.w &&
+    Math.abs(playerBottom - 312) < 8;
+
+  if (onSwitch) {
+    pressureSwitch.pressed = true;
+  }
+  const targetPress = pressureSwitch.pressed ? 1 : 0;
+  pressureSwitch.pressAmount += (targetPress - pressureSwitch.pressAmount) * Math.min(1, dt * 10);
+
+  // Unlock frozen door once BOTH air bladder is pressurized and switch is pressed
+  if (airBladder.pressure >= 0.99 && pressureSwitch.pressed) {
+    frozenDoor.unlocked = true;
+  }
+
+  const targetOpen = frozenDoor.unlocked ? 1 : 0;
+  frozenDoor.openAmount += (targetOpen - frozenDoor.openAmount) * Math.min(1, dt * 2.8);
+
+  // Check if player enters the open airlock door
+  if (
+    frozenDoor.unlocked &&
+    frozenDoor.openAmount > 0.75 &&
+    player.x + player.w > frozenDoor.x + 12 &&
+    player.y + player.h <= 290
+  ) {
+    roomCleared = true;
+  }
+
+  // Update air blast particles
+  for (let i = airBlasts.length - 1; i >= 0; i--) {
+    const b = airBlasts[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.r += dt * 16;
+    b.life -= dt;
+    if (b.life <= 0) airBlasts.splice(i, 1);
+  }
 }
 
 function drawBackground(time) {
@@ -379,20 +502,125 @@ function drawRoom() {
   ctx.fillStyle = "rgba(95, 231, 255, 0.2)";
   ctx.fillRect(WORLD.wallPadding + 8, WORLD.groundY - 94, 30, 12);
 
-  // Airlock exit door on upper right deck
-  const doorX = WORLD.width - WORLD.wallPadding - 58;
-  const doorY = 278 - 104;
-  ctx.fillStyle = "#0a1c29";
-  ctx.fillRect(doorX, doorY, 52, 104);
-  ctx.strokeStyle = "#5fe7ff";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(doorX, doorY, 52, 104);
-  ctx.fillStyle = "rgba(95, 231, 255, 0.28)";
-  ctx.fillRect(doorX + 10, doorY + 12, 32, 8);
-  ctx.fillStyle = "#7ef0ff";
+  // Conduit pipes connecting air bladder & pressure switch to frozen door
+  const pipeLitBladder = airBladder.pressure >= 0.99 ? "#5fe7ff" : "#1f4d66";
+  const pipeLitSwitch = pressureSwitch.pressed ? "#5fe7ff" : "#1f4d66";
+
+  // Bladder -> Door conduit
+  ctx.strokeStyle = pipeLitBladder;
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(doorX + 10, doorY + 58, 3.5, 0, Math.PI * 2);
+  ctx.moveTo(airBladder.x + airBladder.w, WORLD.groundY - 12);
+  ctx.lineTo(frozenDoor.x + 26, WORLD.groundY - 12);
+  ctx.lineTo(frozenDoor.x + 26, frozenDoor.y + frozenDoor.h);
+  ctx.stroke();
+
+  // Switch -> Door conduit
+  ctx.strokeStyle = pipeLitSwitch;
+  ctx.beginPath();
+  ctx.moveTo(pressureSwitch.x + pressureSwitch.w, 312 + 9);
+  ctx.lineTo(frozenDoor.x + 12, 312 + 9);
+  ctx.lineTo(frozenDoor.x + 12, frozenDoor.y + frozenDoor.h);
+  ctx.stroke();
+
+  // Frozen airlock exit door on upper right deck
+  const doorX = frozenDoor.x;
+  const doorY = frozenDoor.y;
+  ctx.fillStyle = "#040c14";
+  ctx.fillRect(doorX, doorY, frozenDoor.w, frozenDoor.h);
+
+  // Inner warm exit glow when unlocked
+  if (frozenDoor.openAmount > 0.05) {
+    ctx.fillStyle = `rgba(95, 231, 255, ${0.22 + frozenDoor.openAmount * 0.45})`;
+    ctx.fillRect(doorX + 4, doorY + 4, frozenDoor.w - 8, frozenDoor.h - 4);
+  }
+
+  // Sliding door panel
+  const slideOffset = frozenDoor.openAmount * (frozenDoor.h - 10);
+  ctx.fillStyle = frozenDoor.unlocked ? "#1a4e6b" : "#163c54";
+  ctx.fillRect(doorX + 2, doorY - slideOffset, frozenDoor.w - 4, frozenDoor.h);
+  ctx.strokeStyle = frozenDoor.unlocked ? "#7ef0ff" : "#5fb7d4";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(doorX, doorY, frozenDoor.w, frozenDoor.h);
+
+  // Ice crystals sealing the door while frozen
+  if (!frozenDoor.unlocked) {
+    ctx.fillStyle = "rgba(190, 245, 255, 0.42)";
+    ctx.beginPath();
+    ctx.moveTo(doorX + 6, doorY + 18);
+    ctx.lineTo(doorX + 24, doorY + 46);
+    ctx.lineTo(doorX + 10, doorY + 72);
+    ctx.lineTo(doorX + 44, doorY + 54);
+    ctx.lineTo(doorX + 46, doorY + 86);
+    ctx.lineTo(doorX + 6, doorY + 86);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Status indicator light above door
+  ctx.fillStyle = frozenDoor.unlocked ? "#5cffb0" : "#ff6b7a";
+  ctx.beginPath();
+  ctx.arc(doorX + frozenDoor.w / 2, doorY - 12, 5, 0, Math.PI * 2);
   ctx.fill();
+
+  // Pressure switch on mid catwalk
+  const swDrop = pressureSwitch.pressAmount * 7;
+  ctx.fillStyle = pressureSwitch.pressed ? "#5cffb0" : "#ffaa44";
+  ctx.fillRect(pressureSwitch.x, pressureSwitch.y + swDrop, pressureSwitch.w, pressureSwitch.h - swDrop);
+  ctx.strokeStyle = "#0b1e2e";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(pressureSwitch.x, pressureSwitch.y + swDrop, pressureSwitch.w, pressureSwitch.h - swDrop);
+
+  // Air bladder on lower floor
+  const inflate = airBladder.pressure * 16;
+  ctx.fillStyle = "#16384d";
+  ctx.fillRect(airBladder.x - 6, WORLD.groundY - 10, airBladder.w + 12, 10);
+
+  const bladderGrad = ctx.createRadialGradient(
+    airBladder.x + airBladder.w / 2,
+    WORLD.groundY - 16 - inflate * 0.5,
+    6,
+    airBladder.x + airBladder.w / 2,
+    WORLD.groundY - 12,
+    airBladder.w * 0.65
+  );
+  bladderGrad.addColorStop(0, airBladder.pressure >= 0.99 ? "#7ef0ff" : "#3fa7c9");
+  bladderGrad.addColorStop(1, "#164661");
+  ctx.fillStyle = bladderGrad;
+  ctx.beginPath();
+  ctx.ellipse(
+    airBladder.x + airBladder.w / 2,
+    WORLD.groundY - 10,
+    airBladder.w / 2,
+    18 + inflate,
+    0,
+    Math.PI,
+    0
+  );
+  ctx.fill();
+  ctx.strokeStyle = airBladder.pressure >= 0.99 ? "#aef7ff" : "#4ec0e0";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Bladder pressure bar label
+  ctx.fillStyle = "rgba(8, 22, 34, 0.78)";
+  ctx.fillRect(airBladder.x + 8, WORLD.groundY - 56 - inflate, airBladder.w - 16, 8);
+  ctx.fillStyle = airBladder.pressure >= 0.99 ? "#5cffb0" : "#5fe7ff";
+  ctx.fillRect(
+    airBladder.x + 9,
+    WORLD.groundY - 55 - inflate,
+    (airBladder.w - 18) * airBladder.pressure,
+    6
+  );
+
+  // Subtle prompt above bladder
+  if (airBladder.pressure < 0.99) {
+    ctx.fillStyle = "rgba(216, 244, 255, 0.8)";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("HOLD E TO PUMP", airBladder.x + airBladder.w / 2, WORLD.groundY - 64 - inflate);
+    ctx.textAlign = "left";
+  }
 
   // Room platforms
   for (const plat of platforms) {
@@ -443,6 +671,32 @@ function drawParticles() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r * (0.6 + 0.4 * alpha), 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  for (const b of airBlasts) {
+    const alpha = Math.max(0, b.life / b.maxLife);
+    ctx.strokeStyle = `rgba(126, 240, 255, ${alpha * 0.8})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (roomCleared) {
+    ctx.fillStyle = "rgba(6, 18, 28, 0.72)";
+    ctx.fillRect(WORLD.width / 2 - 200, WORLD.height / 2 - 44, 400, 88);
+    ctx.strokeStyle = "#5cffb0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(WORLD.width / 2 - 200, WORLD.height / 2 - 44, 400, 88);
+
+    ctx.fillStyle = "#d8f4ff";
+    ctx.font = "700 22px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("VAULT A-01 UNLOCKED", WORLD.width / 2, WORLD.height / 2 - 6);
+    ctx.fillStyle = "#7ef0ff";
+    ctx.font = "500 13px Segoe UI, sans-serif";
+    ctx.fillText("Press R to reset the room", WORLD.width / 2, WORLD.height / 2 + 22);
+    ctx.textAlign = "left";
   }
 }
 
