@@ -1142,6 +1142,14 @@ function drawTempMeter() {
   ctx.font = "700 9px Segoe UI, sans-serif";
   ctx.fillStyle = alignedCount === frostValves.length ? "#5cffb0" : "#ffaa44";
   ctx.fillText(`VALVES: ${alignedCount}/${frostValves.length} OK`, x, y + 40);
+
+  const activeSwitches =
+    (pressureSwitch.pressed && !pressureSwitch.disabled ? 1 : 0) +
+    (pressureSwitch2.pressed && !pressureSwitch2.disabled ? 1 : 0);
+  ctx.fillStyle = activeSwitches === 2 ? "#5cffb0" : "#d4a6ff";
+  ctx.textAlign = "right";
+  ctx.fillText(`SW: ${activeSwitches}/2`, x + w, y + 40);
+  ctx.textAlign = "left";
 }
 
 function drawFrostValves() {
@@ -1605,6 +1613,21 @@ function drawFrostEnemy(time) {
 }
 
 function drawIceObstacles() {
+  // Floor ice hazard spikes
+  const spikeX = [208, 222, 540, 554, 568];
+  ctx.fillStyle = "#b8f7ff";
+  ctx.strokeStyle = "#48b6db";
+  ctx.lineWidth = 1;
+  for (const sx of spikeX) {
+    ctx.beginPath();
+    ctx.moveTo(sx - 6, WORLD.groundY);
+    ctx.lineTo(sx + 6, WORLD.groundY);
+    ctx.lineTo(sx, WORLD.groundY - 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
   for (const obs of iceObstacles) {
     const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
     grad.addColorStop(0, "#d9fbff");
