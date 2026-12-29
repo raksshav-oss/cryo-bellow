@@ -245,6 +245,12 @@ const sixBladders = [
   { x: 780, p: 0.5, label: "B6" },
 ];
 
+// Phase 24: Frozen Barriers (navigate around them via safe openings)
+const frozenBarriers = [
+  { x: 325, y: 48, w: 18, h: 170 }, // Hanging barrier — go under
+  { x: 580, y: 292, w: 18, h: 160 }, // Floor barrier — go over
+];
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -1569,6 +1575,20 @@ function drawRoom() {
   }
 }
 
+function drawFrozenBarriers() {
+  for (const fb of frozenBarriers) {
+    const grad = ctx.createLinearGradient(fb.x, fb.y, fb.x + fb.w, fb.y);
+    grad.addColorStop(0, "rgba(184, 247, 255, 0.85)");
+    grad.addColorStop(0.5, "rgba(75, 185, 224, 0.72)");
+    grad.addColorStop(1, "rgba(184, 247, 255, 0.85)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(fb.x, fb.y, fb.w, fb.h);
+    ctx.strokeStyle = "#dffbff";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(fb.x, fb.y, fb.w, fb.h);
+  }
+}
+
 function drawSixBladders() {
   for (const sb of sixBladders) {
     const full = sb.p >= 0.99;
@@ -2024,6 +2044,7 @@ function loop(timestamp) {
     drawRoom();
     drawIceObstacles();
     drawHearths(time);
+    drawFrozenBarriers();
     drawSixBladders();
     drawBoss(time);
     drawFrostEnemy(time);
