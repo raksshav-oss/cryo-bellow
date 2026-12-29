@@ -70,6 +70,23 @@ const frozenDoor = {
 let roomCleared = false;
 const airBlasts = [];
 
+// Phase 5: Thermal Forge & Temperature Meter
+const forge = {
+  x: 88,
+  y: WORLD.groundY - 68,
+  w: 62,
+  h: 68,
+  heatGlow: 0,
+};
+
+const tempState = {
+  value: 55, // 0 = freezing, 100 = overheat, optimal = 40..70
+  minOptimal: 40,
+  maxOptimal: 70,
+};
+
+const embers = [];
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -84,6 +101,8 @@ function resetRoom() {
   frozenDoor.unlocked = false;
   roomCleared = false;
   airBlasts.length = 0;
+  tempState.value = 55;
+  embers.length = 0;
 }
 
 const player = {
@@ -400,6 +419,42 @@ function update(dt, time) {
     b.life -= dt;
     if (b.life <= 0) airBlasts.splice(i, 1);
   }
+
+  // --- Phase 5: Forge & Temperature Meter ---
+  const forgeCenterX = forge.x + forge.w / 2;
+  const distToForge = Math.hypot(playerCenterX - forgeCenterX, playerBottom - WORLD.groundY);
+  const nearForge = distToForge < 105;
+
+  if (nearForge) {
+    const warmRate = keys.pump ? 22 : 12;
+    tempState.value = Math.min(100, tempState.value + warmRate * dt);
+    forge.heatGlow += (1 - forge.heatGlow) * Math.min(1, dt * 6);
+  } else {
+    // Vault cold slowly drops temperature; pumping air bladder cools slightly faster
+    const coolRate = airBladder.pumping ? 6.5 : 3.2;
+    tempState.value = Math.max(0, tempState.value - coolRate * dt);
+    forge.heatGlow += (0.45 - forge.heatGlow) * Math.min(1, dt * 3);
+  }
+
+  // Spawn rising forge embers
+  if (Math.random() < dt * (nearForge ? 16 : 7)) {
+    embers.push({
+      x: forge.x + 14 + Math.random() * (forge.w - 28),
+      y: forge.y + 38,
+      vx: (Math.random() - 0.5) * 18,
+      vy: -36 - Math.random() * 42,
+      r: 1.5 + Math.random() * 2.2,
+      life: 0.65 + Math.random() * 0.45,
+      maxLife: 1.1,
+    });
+  }
+  for (let i = embers.length - 1; i >= 0; i--) {
+    const e = embers[i];
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    e.life -= dt;
+    if (e.life <= 0) embers.splice(i, 1);
+  }
 }
 
 function drawBackground(time) {
@@ -543,6 +598,116 @@ function drawBackground(time) {
     ctx.fillStyle = "#6ce8ff";
     ctx.fillRect(gap.x - 2, WORLD.groundY, 3, WORLD.height - WORLD.groundY);
     ctx.fillRect(gap.x + gap.w - 1, WORLD.groundY, 3, WORLD.height - WORLD.groundY);
+  }
+}
+
+function drawForge(time) {
+  const pulse = 0.8 + Math.sin(time * 5.2) * 0.15;
+
+  // Warm radial glow around forge
+  const glow = ctx.createRadialGradient(
+    forge.x + forge.w / 2,
+    forge.y + 42,
+    8,
+    forge.x + forge.w / 2,
+    forge.y + 42,
+    115
+  );
+  glow.addColorStop(0, `rgba(255, 145, 55, ${0.38 * pulse})`);
+  glow.addColorStop(1, "rgba(255, 110, 30, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(forge.x + forge.w / 2, forge.y + 42, 115, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Forge body
+  ctx.fillStyle = "#1b2833";
+  ctx.fillRect(forge.x, forge.y, forge.w, forge.h);
+  ctx.strokeStyle = "#485e70";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(forge.x, forge.y, forge.w, forge.h);
+
+  // Chimney cap
+  ctx.fillStyle = "#142029";
+  ctx.fillRect(forge.x + 14, forge.y - 16, forge.w - 28, 16);
+
+  // Hearth fire opening
+  const fireGrad = ctx.createLinearGradient(0, forge.y + 26, 0, forge.y + forge.h - 4);
+  fireGrad.addColorStop(0, "#ffe066");
+  fireGrad.addColorStop(0.45, "#ff7b29");
+  fireGrad.addColorStop(1, "#a8240c");
+  ctx.fillStyle = fireGrad;
+  ctx.beginPath();
+  ctx.roundRect(forge.x + 10, forge.y + 28, forge.w - 20, forge.h - 32, [12, 12, 0, 0]);
+  ctx.fill();
+
+  // Rising embers
+  for (const e of embers) {
+    const alpha = Math.max(0, e.life / e.maxLife);
+    ctx.fillStyle = `rgba(255, 195, 95, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawTempMeter() {
+  const x = 48;
+  const y = 62;
+  const w = 186;
+  const h = 14;
+
+  // Panel backing
+  ctx.fillStyle = "rgba(7, 19, 30, 0.8)";
+  ctx.fillRect(x - 10, y - 22, w + 20, 48);
+  ctx.strokeStyle = "rgba(95, 231, 255, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - 10, y - 22, w + 20, 48);
+
+  const isCold = tempState.value < tempState.minOptimal;
+  const isHot = tempState.value > tempState.maxOptimal;
+  const statusText = isCold ? "FREEZING" : isHot ? "OVERHEAT" : "OPTIMAL HEAT";
+  const statusColor = isCold ? "#6ce8ff" : isHot ? "#ff6b5a" : "#5cffb0";
+
+  ctx.font = "700 11px Segoe UI, sans-serif";
+  ctx.fillStyle = "#d8f4ff";
+  ctx.fillText("FORGE TEMP", x, y - 8);
+  ctx.textAlign = "right";
+  ctx.fillStyle = statusColor;
+  ctx.fillText(statusText, x + w, y - 8);
+  ctx.textAlign = "left";
+
+  // Meter track
+  ctx.fillStyle = "#0e2233";
+  ctx.fillRect(x, y, w, h);
+
+  // Target optimal zone highlight (40%..70%)
+  const optX = x + (tempState.minOptimal / 100) * w;
+  const optW = ((tempState.maxOptimal - tempState.minOptimal) / 100) * w;
+  ctx.fillStyle = "rgba(92, 255, 176, 0.22)";
+  ctx.fillRect(optX, y, optW, h);
+
+  // Current temp fill
+  const fillW = (tempState.value / 100) * w;
+  ctx.fillStyle = statusColor;
+  ctx.fillRect(x, y + 2, fillW, h - 4);
+
+  // Optimal zone borders
+  ctx.strokeStyle = "rgba(92, 255, 176, 0.7)";
+  ctx.beginPath();
+  ctx.moveTo(optX, y - 2);
+  ctx.lineTo(optX, y + h + 2);
+  ctx.moveTo(optX + optW, y - 2);
+  ctx.lineTo(optX + optW, y + h + 2);
+  ctx.stroke();
+
+  // Subtle screen tint if outside safe zone
+  if (isCold) {
+    ctx.fillStyle = "rgba(95, 220, 255, 0.08)";
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  } else if (isHot) {
+    ctx.fillStyle = "rgba(255, 100, 60, 0.08)";
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
   }
 }
 
@@ -869,8 +1034,10 @@ function loop(timestamp) {
   update(dt, time);
   drawBackground(time);
   drawRoom();
+  drawForge(time);
   drawParticles();
   drawPlayer(time);
+  drawTempMeter();
 
   requestAnimationFrame(loop);
 }
