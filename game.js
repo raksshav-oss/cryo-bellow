@@ -171,6 +171,12 @@ const tempState = {
 
 const embers = [];
 
+// Phase 13: Rotating Frost Valves (keep aligned inside the top green arc with E)
+const frostValves = [
+  { x: 245, y: 270, angle: 0.25, driftSpeed: 0.28, label: "V-1" },
+  { x: 718, y: 270, angle: -0.35, driftSpeed: -0.32, label: "V-2" },
+];
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -680,6 +686,19 @@ function update(dt, time) {
       maxLife: 1.1,
     });
   }
+  // Phase 13: Update rotating frost valves
+  for (const v of frostValves) {
+    const nearValve = Math.hypot(playerCenterX - v.x, (player.y + player.h / 2) - v.y) < 92;
+    if (nearValve && keys.pump) {
+      // Smoothly turn valve back toward aligned 0 rad
+      v.angle += (0 - v.angle) * Math.min(1, dt * 4.5);
+    } else {
+      v.angle += v.driftSpeed * dt;
+      if (v.angle > Math.PI) v.angle -= Math.PI * 2;
+      if (v.angle < -Math.PI) v.angle += Math.PI * 2;
+    }
+  }
+
   for (let i = embers.length - 1; i >= 0; i--) {
     const e = embers[i];
     e.x += e.vx * dt;
@@ -933,6 +952,55 @@ function drawTempMeter() {
 
   drawBar(tempState.value, y);
   drawBar(tempState.value2, y + 18);
+}
+
+function drawFrostValves() {
+  for (const v of frostValves) {
+    const aligned = Math.abs(v.angle) < 0.45;
+    const r = 24;
+
+    // Target alignment arc at top
+    ctx.strokeStyle = "rgba(92, 255, 176, 0.55)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, r + 6, -Math.PI / 2 - 0.45, -Math.PI / 2 + 0.45);
+    ctx.stroke();
+
+    // Rotating wheel
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.rotate(v.angle);
+
+    ctx.strokeStyle = aligned ? "#5cffb0" : "#5fe7ff";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Spokes
+    ctx.lineWidth = 2.5;
+    for (let s = 0; s < 4; s++) {
+      const a = (s * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.stroke();
+    }
+
+    // Pointer marker at top of wheel
+    ctx.fillStyle = aligned ? "#5cffb0" : "#ffaa44";
+    ctx.beginPath();
+    ctx.arc(0, -r, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Valve label
+    ctx.fillStyle = aligned ? "#5cffb0" : "#d8f4ff";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(aligned ? `${v.label} OK` : `${v.label} DRIFT`, v.x, v.y + r + 18);
+    ctx.textAlign = "left";
+  }
 }
 
 function drawRoom() {
@@ -1448,6 +1516,7 @@ function loop(timestamp) {
   } else {
     update(dt, time);
     drawBackground(time);
+    drawFrostValves();
     drawRoom();
     drawForge(time);
     drawParticles();
