@@ -962,6 +962,11 @@ function drawTempMeter() {
 
   drawBar(tempState.value, y);
   drawBar(tempState.value2, y + 18);
+
+  const alignedCount = frostValves.filter((v) => Math.abs(v.angle) < 0.45).length;
+  ctx.font = "700 9px Segoe UI, sans-serif";
+  ctx.fillStyle = alignedCount === frostValves.length ? "#5cffb0" : "#ffaa44";
+  ctx.fillText(`VALVES: ${alignedCount}/${frostValves.length} OK`, x, y + 40);
 }
 
 function drawFrostValves() {
