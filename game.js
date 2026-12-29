@@ -10,14 +10,27 @@ const WORLD = {
   gravity: 1680,
 };
 
-// Basic cryogenic room platforms (catwalks, cryo-crate, upper deck)
+// Cryogenic room platforms (catwalks, cryo-crate, ice platforms, upper deck)
 const platforms = [
-  { x: 140, y: 372, w: 150, h: 18, type: "catwalk" },
+  { x: 140, y: 372, w: 150, h: 18, type: "ice" },
   { x: 355, y: 312, w: 170, h: 18, type: "catwalk" },
-  { x: 595, y: 368, w: 140, h: 18, type: "catwalk" },
+  { x: 595, y: 368, w: 140, h: 18, type: "ice" },
   { x: 755, y: 278, w: 140, h: 18, type: "deck" },
   { x: 470, y: 404, w: 58, h: 48, type: "crate" },
 ];
+
+// Cryo-chasm floor gaps (between start deck, crate area, and bladder deck)
+const floorGaps = [
+  { x: 250, w: 96 },
+  { x: 740, w: 110 },
+];
+
+let safeSpawn = { x: 120, y: WORLD.groundY - 58 };
+let respawnFlash = 0;
+
+function isOverGap(centerX) {
+  return floorGaps.some((g) => centerX > g.x + 6 && centerX < g.x + g.w - 6);
+}
 
 const keys = {
   left: false,
@@ -171,7 +184,7 @@ function update(dt, time) {
   }
 
   if (player.onGround) {
-    player.coyoteTimer = 0.1;
+    player.coyoteTimer = 0.14;
   } else {
     player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
   }
@@ -253,16 +266,36 @@ function update(dt, time) {
     }
   }
 
-  // Ground collision
-  if (player.y + player.h >= WORLD.groundY) {
+  // Ground collision (skip over cryo floor gaps)
+  const playerMidX = player.x + player.w / 2;
+  if (!isOverGap(playerMidX) && player.y + player.h >= WORLD.groundY && player.y + player.h <= WORLD.groundY + 28 && player.vy >= 0) {
     if (!wasOnGround && player.vy > 180) {
       player.squashX = 1.2;
       player.squashY = 0.82;
-      spawnFrostPuff(player.x + player.w / 2, WORLD.groundY, 10);
+      spawnFrostPuff(playerMidX, WORLD.groundY, 10);
     }
     player.y = WORLD.groundY - player.h;
     player.vy = 0;
     player.onGround = true;
+    safeSpawn = { x: player.x, y: player.y };
+  }
+
+  // Save safe spawn when standing on solid platforms
+  if (player.onGround && player.y + player.h < WORLD.groundY) {
+    safeSpawn = { x: player.x, y: player.y };
+  }
+
+  // Safety respawn if player falls into a cryo gap
+  if (player.y > WORLD.height + 24) {
+    player.x = safeSpawn.x;
+    player.y = safeSpawn.y - 6;
+    player.vx = 0;
+    player.vy = 0;
+    respawnFlash = 0.35;
+    spawnFrostPuff(player.x + player.w / 2, player.y + player.h, 12);
+  }
+  if (respawnFlash > 0) {
+    respawnFlash = Math.max(0, respawnFlash - dt);
   }
 
   // Walk cycle animation
@@ -490,6 +523,27 @@ function drawBackground(time) {
   mist.addColorStop(1, "rgba(155, 235, 255, 0.14)");
   ctx.fillStyle = mist;
   ctx.fillRect(0, WORLD.groundY - 40, WORLD.width, 40);
+
+  // Cryo-chasm gaps carved into the floor deck
+  for (const gap of floorGaps) {
+    const gapGrad = ctx.createLinearGradient(0, WORLD.groundY, 0, WORLD.height);
+    gapGrad.addColorStop(0, "#030a12");
+    gapGrad.addColorStop(1, "#010408");
+    ctx.fillStyle = gapGrad;
+    ctx.fillRect(gap.x, WORLD.groundY, gap.w, WORLD.height - WORLD.groundY);
+
+    // Rising cold warning glow
+    const glow = ctx.createLinearGradient(0, WORLD.groundY, 0, WORLD.height);
+    glow.addColorStop(0, "rgba(95, 231, 255, 0.08)");
+    glow.addColorStop(1, "rgba(95, 231, 255, 0.22)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(gap.x, WORLD.groundY, gap.w, WORLD.height - WORLD.groundY);
+
+    // Icy rim walls on left/right edges of gap
+    ctx.fillStyle = "#6ce8ff";
+    ctx.fillRect(gap.x - 2, WORLD.groundY, 3, WORLD.height - WORLD.groundY);
+    ctx.fillRect(gap.x + gap.w - 1, WORLD.groundY, 3, WORLD.height - WORLD.groundY);
+  }
 }
 
 function drawRoom() {
@@ -643,6 +697,29 @@ function drawRoom() {
       // Frost top rim
       ctx.fillStyle = "#7ef0ff";
       ctx.fillRect(plat.x, plat.y, plat.w, 3);
+    } else if (plat.type === "ice") {
+      // Glossy translucent ice platform with icicles
+      const iceGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+      iceGrad.addColorStop(0, "#b8f7ff");
+      iceGrad.addColorStop(0.45, "#59c6e8");
+      iceGrad.addColorStop(1, "#1e6e94");
+      ctx.fillStyle = iceGrad;
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = "#dffbff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+      // Hanging icicles
+      ctx.fillStyle = "rgba(175, 242, 255, 0.72)";
+      for (let ix = plat.x + 14; ix < plat.x + plat.w - 14; ix += 26) {
+        const drop = 8 + ((ix * 7) % 10);
+        ctx.beginPath();
+        ctx.moveTo(ix - 4, plat.y + plat.h);
+        ctx.lineTo(ix + 4, plat.y + plat.h);
+        ctx.lineTo(ix, plat.y + plat.h + drop);
+        ctx.closePath();
+        ctx.fill();
+      }
     } else {
       // Metal cryogenic catwalk / observation deck
       ctx.fillStyle = "#17364d";
@@ -680,6 +757,11 @@ function drawParticles() {
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  if (respawnFlash > 0) {
+    ctx.fillStyle = `rgba(126, 240, 255, ${respawnFlash * 0.6})`;
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
   }
 
   if (roomCleared) {
