@@ -75,6 +75,7 @@ const pressureSwitch = {
   w: 84,
   h: 12,
   pressed: false,
+  disabled: false,
   pressAmount: 0, // 0..1
 };
 
@@ -84,7 +85,18 @@ const pressureSwitch2 = {
   w: 84,
   h: 12,
   pressed: false,
+  disabled: false,
   pressAmount: 0, // 0..1
+};
+
+// Phase 10: Periodic EMP pulse that disables switches
+const empState = {
+  timer: 6.5,
+  interval: 10,
+  waveRadius: 0,
+  waveActive: false,
+  originX: WORLD.width * 0.5,
+  originY: 140,
 };
 
 const frozenDoor = {
@@ -127,9 +139,14 @@ function resetRoom() {
   airBladder2.pressure = 0;
   airBladder2.pumping = false;
   pressureSwitch.pressed = false;
+  pressureSwitch.disabled = false;
   pressureSwitch.pressAmount = 0;
   pressureSwitch2.pressed = false;
+  pressureSwitch2.disabled = false;
   pressureSwitch2.pressAmount = 0;
+  empState.timer = 6.5;
+  empState.waveActive = false;
+  empState.waveRadius = 0;
   frozenDoor.openAmount = 0;
   frozenDoor.unlocked = false;
   roomCleared = false;
@@ -475,32 +492,64 @@ function update(dt, time) {
     pressureSwitch2.pressed = true;
   }
 
-  // Pressure switch 1 check (on mid catwalk)
+  // Pressure switch 1 check (on mid catwalk) — also reactivates if EMP-disabled
   const onSwitch =
     playerCenterX >= pressureSwitch.x &&
     playerCenterX <= pressureSwitch.x + pressureSwitch.w &&
     Math.abs(playerBottom - 312) < 8;
 
   if (onSwitch) {
+    pressureSwitch.disabled = false;
     pressureSwitch.pressed = true;
   }
   const targetPress = pressureSwitch.pressed ? 1 : 0;
   pressureSwitch.pressAmount += (targetPress - pressureSwitch.pressAmount) * Math.min(1, dt * 10);
 
-  // Pressure switch 2 check (on mid-right ice platform)
+  // Pressure switch 2 check (on mid-right ice platform) — also reactivates if EMP-disabled
   const onSwitch2 =
     playerCenterX >= pressureSwitch2.x &&
     playerCenterX <= pressureSwitch2.x + pressureSwitch2.w &&
     Math.abs(playerBottom - 368) < 8;
 
   if (onSwitch2) {
+    pressureSwitch2.disabled = false;
     pressureSwitch2.pressed = true;
   }
   const targetPress2 = pressureSwitch2.pressed ? 1 : 0;
   pressureSwitch2.pressAmount += (targetPress2 - pressureSwitch2.pressAmount) * Math.min(1, dt * 10);
 
+  // Phase 10: EMP pulse timer & shockwave
+  if (!roomCleared && !frozenDoor.unlocked) {
+    empState.timer -= dt;
+    if (empState.timer <= 0) {
+      empState.timer = empState.interval;
+      empState.waveActive = true;
+      empState.waveRadius = 10;
+      if (pressureSwitch.pressed) {
+        pressureSwitch.pressed = false;
+        pressureSwitch.disabled = true;
+      }
+      if (pressureSwitch2.pressed) {
+        pressureSwitch2.pressed = false;
+        pressureSwitch2.disabled = true;
+      }
+    }
+  }
+  if (empState.waveActive) {
+    empState.waveRadius += dt * 760;
+    if (empState.waveRadius > WORLD.width * 1.15) {
+      empState.waveActive = false;
+    }
+  }
+
   // Unlock exit gate once air bladder is pressurized AND BOTH switches are pressed
-  if (airBladder.pressure >= 0.99 && pressureSwitch.pressed && pressureSwitch2.pressed) {
+  if (
+    airBladder.pressure >= 0.99 &&
+    pressureSwitch.pressed &&
+    pressureSwitch2.pressed &&
+    !pressureSwitch.disabled &&
+    !pressureSwitch2.disabled
+  ) {
     frozenDoor.unlocked = true;
   }
 
@@ -891,24 +940,32 @@ function drawRoom() {
 
   // Pressure switch 1 on mid catwalk
   const swDrop = pressureSwitch.pressAmount * 7;
-  ctx.fillStyle = pressureSwitch.pressed ? "#5cffb0" : "#ffaa44";
+  ctx.fillStyle = pressureSwitch.disabled ? "#b066ff" : pressureSwitch.pressed ? "#5cffb0" : "#ffaa44";
   ctx.fillRect(pressureSwitch.x, pressureSwitch.y + swDrop, pressureSwitch.w, pressureSwitch.h - swDrop);
   ctx.strokeStyle = "#0b1e2e";
   ctx.lineWidth = 1.5;
   ctx.strokeRect(pressureSwitch.x, pressureSwitch.y + swDrop, pressureSwitch.w, pressureSwitch.h - swDrop);
-  ctx.fillStyle = pressureSwitch.pressed ? "#5cffb0" : "#d8f4ff";
+  ctx.fillStyle = pressureSwitch.disabled ? "#d4a6ff" : pressureSwitch.pressed ? "#5cffb0" : "#d8f4ff";
   ctx.font = "700 10px Segoe UI, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("SW-1", pressureSwitch.x + pressureSwitch.w / 2, pressureSwitch.y - 6);
+  ctx.fillText(
+    pressureSwitch.disabled ? "SW-1 [EMP]" : "SW-1",
+    pressureSwitch.x + pressureSwitch.w / 2,
+    pressureSwitch.y - 6
+  );
 
   // Pressure switch 2 on mid-right ice platform
   const sw2Drop = pressureSwitch2.pressAmount * 7;
-  ctx.fillStyle = pressureSwitch2.pressed ? "#5cffb0" : "#ffaa44";
+  ctx.fillStyle = pressureSwitch2.disabled ? "#b066ff" : pressureSwitch2.pressed ? "#5cffb0" : "#ffaa44";
   ctx.fillRect(pressureSwitch2.x, pressureSwitch2.y + sw2Drop, pressureSwitch2.w, pressureSwitch2.h - sw2Drop);
   ctx.strokeStyle = "#0b1e2e";
   ctx.strokeRect(pressureSwitch2.x, pressureSwitch2.y + sw2Drop, pressureSwitch2.w, pressureSwitch2.h - sw2Drop);
-  ctx.fillStyle = pressureSwitch2.pressed ? "#5cffb0" : "#d8f4ff";
-  ctx.fillText("SW-2", pressureSwitch2.x + pressureSwitch2.w / 2, pressureSwitch2.y - 6);
+  ctx.fillStyle = pressureSwitch2.disabled ? "#d4a6ff" : pressureSwitch2.pressed ? "#5cffb0" : "#d8f4ff";
+  ctx.fillText(
+    pressureSwitch2.disabled ? "SW-2 [EMP]" : "SW-2",
+    pressureSwitch2.x + pressureSwitch2.w / 2,
+    pressureSwitch2.y - 6
+  );
   ctx.textAlign = "left";
 
   // Conduit line from SW-2 to exit gate
@@ -1103,6 +1160,18 @@ function drawParticles() {
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  if (empState.waveActive) {
+    const alpha = Math.max(0, 1 - empState.waveRadius / (WORLD.width * 1.15));
+    ctx.strokeStyle = `rgba(186, 118, 255, ${alpha * 0.85})`;
+    ctx.lineWidth = 6 * alpha + 2;
+    ctx.beginPath();
+    ctx.arc(empState.originX, empState.originY, empState.waveRadius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(160, 90, 255, ${alpha * 0.12})`;
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
   }
 
   if (respawnFlash > 0) {
