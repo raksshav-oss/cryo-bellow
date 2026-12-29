@@ -39,9 +39,18 @@ const keys = {
   pump: false,
 };
 
-// Phase 3 interactive puzzle elements
+// Phase 3/7 interactive puzzle elements: two connected air bladders
 const airBladder = {
   x: 610,
+  y: WORLD.groundY - 30,
+  w: 84,
+  h: 30,
+  pressure: 0, // 0..1
+  pumping: false,
+};
+
+const airBladder2 = {
+  x: 368,
   y: WORLD.groundY - 30,
   w: 84,
   h: 30,
@@ -104,6 +113,8 @@ function resetRoom() {
   player.onGround = false;
   airBladder.pressure = 0;
   airBladder.pumping = false;
+  airBladder2.pressure = 0;
+  airBladder2.pumping = false;
   pressureSwitch.pressed = false;
   pressureSwitch.pressAmount = 0;
   pressureSwitch2.pressed = false;
@@ -363,32 +374,53 @@ function update(dt, time) {
   const playerCenterX = player.x + player.w / 2;
   const playerBottom = player.y + player.h;
 
-  // Check if player is on or near the air bladder
+  // Check if player is on or near either connected air bladder
   const nearBladder =
     playerCenterX >= airBladder.x - 16 &&
     playerCenterX <= airBladder.x + airBladder.w + 16 &&
     Math.abs(playerBottom - WORLD.groundY) < 16;
 
-  if (nearBladder && keys.pump) {
-    airBladder.pumping = true;
-    airBladder.pressure = Math.min(1, airBladder.pressure + dt * 0.72);
-    if (Math.random() < dt * 16) {
-      airBlasts.push({
-        x: airBladder.x + airBladder.w / 2 + (Math.random() - 0.5) * 40,
-        y: airBladder.y - airBladder.pressure * 14,
-        vx: (Math.random() - 0.5) * 40,
-        vy: -70 - Math.random() * 50,
-        r: 4 + Math.random() * 5,
-        life: 0.45,
-        maxLife: 0.45,
-      });
+  const nearBladder2 =
+    playerCenterX >= airBladder2.x - 16 &&
+    playerCenterX <= airBladder2.x + airBladder2.w + 16 &&
+    Math.abs(playerBottom - WORLD.groundY) < 16;
+
+  const pumpBladder = (b, isNear) => {
+    if (isNear && keys.pump) {
+      b.pumping = true;
+      b.pressure = Math.min(1, b.pressure + dt * 0.72);
+      if (Math.random() < dt * 16) {
+        airBlasts.push({
+          x: b.x + b.w / 2 + (Math.random() - 0.5) * 40,
+          y: b.y - b.pressure * 14,
+          vx: (Math.random() - 0.5) * 40,
+          vy: -70 - Math.random() * 50,
+          r: 4 + Math.random() * 5,
+          life: 0.45,
+          maxLife: 0.45,
+        });
+      }
+    } else {
+      b.pumping = false;
+      if (!frozenDoor.unlocked && b.pressure > 0) {
+        b.pressure = Math.max(0, b.pressure - dt * 0.08);
+      }
     }
-  } else {
-    airBladder.pumping = false;
-    // Slowly deflate if door is not yet unlocked
-    if (!frozenDoor.unlocked && airBladder.pressure > 0) {
-      airBladder.pressure = Math.max(0, airBladder.pressure - dt * 0.1);
-    }
+  };
+
+  pumpBladder(airBladder, nearBladder);
+  pumpBladder(airBladder2, nearBladder2);
+
+  // Connected pipe equalizes air pressure between both bladders
+  const diff = airBladder.pressure - airBladder2.pressure;
+  const transfer = diff * Math.min(1, dt * 1.6);
+  airBladder.pressure = Math.max(0, Math.min(1, airBladder.pressure - transfer));
+  airBladder2.pressure = Math.max(0, Math.min(1, airBladder2.pressure + transfer));
+
+  // When both connected bladders reach full pressure, they activate both switches
+  if (airBladder.pressure >= 0.99 && airBladder2.pressure >= 0.99) {
+    pressureSwitch.pressed = true;
+    pressureSwitch2.pressed = true;
   }
 
   // Pressure switch 1 check (on mid catwalk)
@@ -836,56 +868,56 @@ function drawRoom() {
   ctx.lineTo(frozenDoor.x + 40, frozenDoor.y + frozenDoor.h);
   ctx.stroke();
 
-  // Air bladder on lower floor
-  const inflate = airBladder.pressure * 16;
-  ctx.fillStyle = "#16384d";
-  ctx.fillRect(airBladder.x - 6, WORLD.groundY - 10, airBladder.w + 12, 10);
-
-  const bladderGrad = ctx.createRadialGradient(
-    airBladder.x + airBladder.w / 2,
-    WORLD.groundY - 16 - inflate * 0.5,
-    6,
-    airBladder.x + airBladder.w / 2,
-    WORLD.groundY - 12,
-    airBladder.w * 0.65
-  );
-  bladderGrad.addColorStop(0, airBladder.pressure >= 0.99 ? "#7ef0ff" : "#3fa7c9");
-  bladderGrad.addColorStop(1, "#164661");
-  ctx.fillStyle = bladderGrad;
+  // Connected pipe between the two air bladders
+  const linkPressure = Math.max(airBladder.pressure, airBladder2.pressure);
+  ctx.strokeStyle = linkPressure >= 0.99 ? "#5cffb0" : linkPressure > 0.15 ? "#5fe7ff" : "#1f4d66";
+  ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.ellipse(
-    airBladder.x + airBladder.w / 2,
-    WORLD.groundY - 10,
-    airBladder.w / 2,
-    18 + inflate,
-    0,
-    Math.PI,
-    0
-  );
-  ctx.fill();
-  ctx.strokeStyle = airBladder.pressure >= 0.99 ? "#aef7ff" : "#4ec0e0";
-  ctx.lineWidth = 2;
+  ctx.moveTo(airBladder2.x + airBladder2.w, WORLD.groundY - 12);
+  ctx.lineTo(airBladder.x, WORLD.groundY - 12);
   ctx.stroke();
 
-  // Bladder pressure bar label
-  ctx.fillStyle = "rgba(8, 22, 34, 0.78)";
-  ctx.fillRect(airBladder.x + 8, WORLD.groundY - 56 - inflate, airBladder.w - 16, 8);
-  ctx.fillStyle = airBladder.pressure >= 0.99 ? "#5cffb0" : "#5fe7ff";
-  ctx.fillRect(
-    airBladder.x + 9,
-    WORLD.groundY - 55 - inflate,
-    (airBladder.w - 18) * airBladder.pressure,
-    6
-  );
+  // Helper to draw a single air bladder
+  const drawBladder = (b, label) => {
+    const inflate = b.pressure * 16;
+    ctx.fillStyle = "#16384d";
+    ctx.fillRect(b.x - 6, WORLD.groundY - 10, b.w + 12, 10);
 
-  // Subtle prompt above bladder
-  if (airBladder.pressure < 0.99) {
-    ctx.fillStyle = "rgba(216, 244, 255, 0.8)";
-    ctx.font = "600 11px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("HOLD E TO PUMP", airBladder.x + airBladder.w / 2, WORLD.groundY - 64 - inflate);
-    ctx.textAlign = "left";
-  }
+    const bladderGrad = ctx.createRadialGradient(
+      b.x + b.w / 2,
+      WORLD.groundY - 16 - inflate * 0.5,
+      6,
+      b.x + b.w / 2,
+      WORLD.groundY - 12,
+      b.w * 0.65
+    );
+    bladderGrad.addColorStop(0, b.pressure >= 0.99 ? "#7ef0ff" : "#3fa7c9");
+    bladderGrad.addColorStop(1, "#164661");
+    ctx.fillStyle = bladderGrad;
+    ctx.beginPath();
+    ctx.ellipse(b.x + b.w / 2, WORLD.groundY - 10, b.w / 2, 18 + inflate, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.strokeStyle = b.pressure >= 0.99 ? "#aef7ff" : "#4ec0e0";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Pressure bar
+    ctx.fillStyle = "rgba(8, 22, 34, 0.78)";
+    ctx.fillRect(b.x + 8, WORLD.groundY - 56 - inflate, b.w - 16, 8);
+    ctx.fillStyle = b.pressure >= 0.99 ? "#5cffb0" : "#5fe7ff";
+    ctx.fillRect(b.x + 9, WORLD.groundY - 55 - inflate, (b.w - 18) * b.pressure, 6);
+
+    if (b.pressure < 0.99) {
+      ctx.fillStyle = "rgba(216, 244, 255, 0.8)";
+      ctx.font = "600 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(label, b.x + b.w / 2, WORLD.groundY - 64 - inflate);
+      ctx.textAlign = "left";
+    }
+  };
+
+  drawBladder(airBladder2, "HOLD E · PUMP A");
+  drawBladder(airBladder, "HOLD E · PUMP B");
 
   // Room platforms
   for (const plat of platforms) {
