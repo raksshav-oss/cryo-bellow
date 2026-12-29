@@ -251,6 +251,14 @@ const frozenBarriers = [
   { x: 580, y: 292, w: 18, h: 160 }, // Floor barrier — go over
 ];
 
+// Phase 27: Main Reactor restoration & Final Victory Screen
+const reactor = {
+  x: 480,
+  y: WORLD.groundY - 120,
+  charge: 0, // 0..1
+  restored: false,
+};
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -945,6 +953,18 @@ function update(dt, time) {
     }
   }
 
+  // Phase 27: Main Reactor restoration
+  if (!reactor.restored) {
+    const nearReactor = Math.hypot(playerCenterX - reactor.x, playerBottom - WORLD.groundY) < 95;
+    if ((nearReactor && keys.pump) || boss.defeated) {
+      reactor.charge = Math.min(1, reactor.charge + dt * (boss.defeated ? 0.35 : 0.45));
+      if (reactor.charge >= 1) {
+        reactor.restored = true;
+        spawnFrostPuff(reactor.x, reactor.y, 28);
+      }
+    }
+  }
+
   for (let i = embers.length - 1; i >= 0; i--) {
     const e = embers[i];
     e.x += e.vx * dt;
@@ -1575,6 +1595,71 @@ function drawRoom() {
   }
 }
 
+function drawReactor(time) {
+  const pulse = 0.75 + Math.sin(time * 4.5) * 0.25;
+  const r = 20 + reactor.charge * 10;
+
+  // Reactor core glow
+  const glow = ctx.createRadialGradient(reactor.x, reactor.y, 4, reactor.x, reactor.y, r * 2.6);
+  glow.addColorStop(
+    0,
+    reactor.restored
+      ? `rgba(92, 255, 176, ${0.55 * pulse})`
+      : `rgba(95, 231, 255, ${0.35 * pulse})`
+  );
+  glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(reactor.x, reactor.y, r * 2.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer ring
+  ctx.strokeStyle = reactor.restored ? "#5cffb0" : "#5fe7ff";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(reactor.x, reactor.y, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Charge arc
+  ctx.strokeStyle = "#ffe066";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(
+    reactor.x,
+    reactor.y,
+    r + 7,
+    -Math.PI / 2,
+    -Math.PI / 2 + Math.PI * 2 * reactor.charge
+  );
+  ctx.stroke();
+
+  // Final Victory Screen overlay
+  if (reactor.restored) {
+    ctx.fillStyle = "rgba(4, 14, 24, 0.86)";
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+    ctx.strokeStyle = "#5cffb0";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(WORLD.width / 2 - 260, WORLD.height / 2 - 90, 520, 180);
+
+    ctx.fillStyle = "#5cffb0";
+    ctx.font = "700 32px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("VICTORY!", WORLD.width / 2, WORLD.height / 2 - 24);
+    ctx.fillStyle = "#d8f4ff";
+    ctx.font = "700 18px Segoe UI, sans-serif";
+    ctx.fillText("MAIN REACTOR RESTORED", WORLD.width / 2, WORLD.height / 2 + 12);
+    ctx.fillStyle = "#7ef0ff";
+    ctx.font = "500 13px Segoe UI, sans-serif";
+    ctx.fillText(
+      "Cryo Bellows Complete · Press R to play again",
+      WORLD.width / 2,
+      WORLD.height / 2 + 50
+    );
+    ctx.textAlign = "left";
+  }
+}
+
 function drawFrozenBarriers() {
   for (const fb of frozenBarriers) {
     const grad = ctx.createLinearGradient(fb.x, fb.y, fb.x + fb.w, fb.y);
@@ -2063,6 +2148,7 @@ function loop(timestamp) {
     drawParticles();
     drawPlayer(time);
     drawTempMeter();
+    drawReactor(time);
   }
 
   requestAnimationFrame(loop);
