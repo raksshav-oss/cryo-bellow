@@ -223,6 +223,18 @@ const hearths = [
   { x: 800, y: 278 - 22, temp: 58, label: "H5" },
 ];
 
+// Phase 22: Frost Guardian Boss (press E near boss to damage with bellows blast)
+const boss = {
+  x: 480,
+  y: 158,
+  r: 32,
+  hp: 100,
+  maxHp: 100,
+  defeated: false,
+  hitFlash: 0,
+  hitCooldown: 0,
+};
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -884,6 +896,29 @@ function update(dt, time) {
     }
   }
 
+  // Phase 22: Frost Guardian Boss update & bellows blast damage
+  if (!boss.defeated) {
+    boss.x = 480 + Math.sin(time * 0.9) * 180;
+    boss.y = 158 + Math.cos(time * 1.4) * 26;
+    if (boss.hitFlash > 0) boss.hitFlash = Math.max(0, boss.hitFlash - dt);
+    if (boss.hitCooldown > 0) boss.hitCooldown = Math.max(0, boss.hitCooldown - dt);
+
+    const distToBoss = Math.hypot(
+      player.x + player.w / 2 - boss.x,
+      player.y + player.h / 2 - boss.y
+    );
+    if (keys.pump && distToBoss < 135 && boss.hitCooldown <= 0) {
+      boss.hp = Math.max(0, boss.hp - 12);
+      boss.hitFlash = 0.18;
+      boss.hitCooldown = 0.25;
+      spawnFrostPuff(boss.x, boss.y, 10);
+      if (boss.hp <= 0) {
+        boss.defeated = true;
+        spawnFrostPuff(boss.x, boss.y, 24);
+      }
+    }
+  }
+
   for (let i = embers.length - 1; i >= 0; i--) {
     const e = embers[i];
     e.x += e.vx * dt;
@@ -1514,6 +1549,65 @@ function drawRoom() {
   }
 }
 
+function drawBoss(time) {
+  if (boss.defeated) {
+    ctx.fillStyle = "#5cffb0";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("FROST GUARDIAN DEFEATED", WORLD.width / 2, 74);
+    ctx.textAlign = "left";
+    return;
+  }
+
+  // Boss HP bar at top center
+  const bw = 240;
+  const bx = WORLD.width / 2 - bw / 2;
+  const by = 60;
+  ctx.fillStyle = "rgba(7, 19, 30, 0.85)";
+  ctx.fillRect(bx - 6, by - 14, bw + 12, 30);
+  ctx.strokeStyle = "rgba(126, 240, 255, 0.45)";
+  ctx.strokeRect(bx - 6, by - 14, bw + 12, 30);
+  ctx.fillStyle = "#d8f4ff";
+  ctx.font = "700 10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("FROST GUARDIAN", WORLD.width / 2, by - 3);
+  ctx.fillStyle = "#162938";
+  ctx.fillRect(bx, by + 2, bw, 8);
+  ctx.fillStyle = "#ff5f7e";
+  ctx.fillRect(bx, by + 2, bw * (boss.hp / boss.maxHp), 8);
+
+  // Boss glowing body
+  const glow = ctx.createRadialGradient(boss.x, boss.y, 6, boss.x, boss.y, boss.r + 22);
+  glow.addColorStop(0, "rgba(126, 240, 255, 0.4)");
+  glow.addColorStop(1, "rgba(126, 240, 255, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(boss.x, boss.y, boss.r + 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = boss.hitFlash > 0 ? "#ffffff" : "#183e5c";
+  ctx.strokeStyle = "#8af4ff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let s = 0; s < 6; s++) {
+    const a = time * 0.8 + (s * Math.PI) / 3;
+    const px = boss.x + Math.cos(a) * boss.r;
+    const py = boss.y + Math.sin(a) * boss.r;
+    if (s === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Boss eye
+  ctx.fillStyle = "#ff5f7e";
+  ctx.beginPath();
+  ctx.arc(boss.x, boss.y, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.textAlign = "left";
+}
+
 function drawHearths(time) {
   // Connecting thermal conduit linking H1 -> H2 -> H3 -> H4 -> H5
   ctx.strokeStyle = "rgba(255, 145, 55, 0.35)";
@@ -1890,6 +1984,7 @@ function loop(timestamp) {
     drawRoom();
     drawIceObstacles();
     drawHearths(time);
+    drawBoss(time);
     drawFrostEnemy(time);
     drawForge(time);
     drawParticles();
