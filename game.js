@@ -235,6 +235,16 @@ const boss = {
   hitCooldown: 0,
 };
 
+// Phase 23: Six Air Bladders pressure manifold (stand near & hold E to restore pressure)
+const sixBladders = [
+  { x: 120, p: 0.4, label: "B1" },
+  { x: 230, p: 0.65, label: "B2" },
+  { x: 350, p: 0.3, label: "B3" },
+  { x: 520, p: 0.55, label: "B4" },
+  { x: 660, p: 0.25, label: "B5" },
+  { x: 780, p: 0.5, label: "B6" },
+];
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -919,6 +929,16 @@ function update(dt, time) {
     }
   }
 
+  // Phase 23: Update six air bladders
+  for (const sb of sixBladders) {
+    const nearSB = Math.abs(playerCenterX - sb.x) < 42 && Math.abs(playerBottom - WORLD.groundY) < 28;
+    if (nearSB && keys.pump) {
+      sb.p = Math.min(1, sb.p + dt * 0.85);
+    } else if (!roomCleared && sb.p > 0) {
+      sb.p = Math.max(0, sb.p - dt * 0.018);
+    }
+  }
+
   for (let i = embers.length - 1; i >= 0; i--) {
     const e = embers[i];
     e.x += e.vx * dt;
@@ -1549,6 +1569,26 @@ function drawRoom() {
   }
 }
 
+function drawSixBladders() {
+  for (const sb of sixBladders) {
+    const full = sb.p >= 0.99;
+    const h = 10 + sb.p * 18;
+    ctx.fillStyle = full ? "#5cffb0" : "#3fa7c9";
+    ctx.beginPath();
+    ctx.roundRect(sb.x - 16, WORLD.groundY - h, 32, h, [10, 10, 0, 0]);
+    ctx.fill();
+    ctx.strokeStyle = full ? "#aef7ff" : "#5fe7ff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#d8f4ff";
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(sb.label, sb.x, WORLD.groundY + 14);
+    ctx.textAlign = "left";
+  }
+}
+
 function drawBoss(time) {
   if (boss.defeated) {
     ctx.fillStyle = "#5cffb0";
@@ -1984,6 +2024,7 @@ function loop(timestamp) {
     drawRoom();
     drawIceObstacles();
     drawHearths(time);
+    drawSixBladders();
     drawBoss(time);
     drawFrostEnemy(time);
     drawForge(time);
