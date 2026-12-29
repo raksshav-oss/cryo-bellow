@@ -214,6 +214,15 @@ const frostEnemy = {
 };
 const frostBolts = [];
 
+// Phase 20: Five Connected Hearths (maintain all temperatures in 40..70)
+const hearths = [
+  { x: 185, y: 372 - 22, temp: 54, label: "H1" },
+  { x: 380, y: 312 - 22, temp: 48, label: "H2" },
+  { x: 495, y: 404 - 22, temp: 62, label: "H3" },
+  { x: 640, y: 368 - 22, temp: 46, label: "H4" },
+  { x: 800, y: 278 - 22, temp: 58, label: "H5" },
+];
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -858,6 +867,23 @@ function update(dt, time) {
     }
   }
 
+  // Phase 20: Update five connected hearths & neighbor heat transfer
+  for (let i = 0; i < hearths.length; i++) {
+    const h = hearths[i];
+    const nearH = Math.hypot(playerCenterX - h.x, (player.y + player.h / 2) - h.y) < 58;
+    if (nearH) {
+      h.temp = Math.min(100, h.temp + (keys.pump ? 24 : 11) * dt);
+    } else {
+      h.temp = Math.max(0, h.temp - 1.4 * dt);
+    }
+    if (i < hearths.length - 1) {
+      const next = hearths[i + 1];
+      const d = (h.temp - next.temp) * Math.min(1, dt * 0.35);
+      h.temp -= d;
+      next.temp += d;
+    }
+  }
+
   for (let i = embers.length - 1; i >= 0; i--) {
     const e = embers[i];
     e.x += e.vx * dt;
@@ -1480,6 +1506,62 @@ function drawRoom() {
   }
 }
 
+function drawHearths(time) {
+  // Connecting thermal conduit linking H1 -> H2 -> H3 -> H4 -> H5
+  ctx.strokeStyle = "rgba(255, 145, 55, 0.35)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let i = 0; i < hearths.length; i++) {
+    const h = hearths[i];
+    if (i === 0) ctx.moveTo(h.x, h.y + 10);
+    else ctx.lineTo(h.x, h.y + 10);
+  }
+  ctx.stroke();
+
+  for (let i = 0; i < hearths.length; i++) {
+    const h = hearths[i];
+    const ok = h.temp >= 40 && h.temp <= 70;
+    const cold = h.temp < 40;
+    const color = ok ? "#5cffb0" : cold ? "#6ce8ff" : "#ff6b5a";
+    const pulse = 0.75 + Math.sin(time * 6 + i) * 0.25;
+
+    // Hearth brazier
+    ctx.fillStyle = "#1b2833";
+    ctx.fillRect(h.x - 10, h.y, 20, 22);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(h.x - 10, h.y, 20, 22);
+
+    // Inner flame glow
+    ctx.fillStyle = color;
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y + 10, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "#d8f4ff";
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(h.label, h.x, h.y - 5);
+    ctx.textAlign = "left";
+  }
+
+  // Compact HUD readout on top-right
+  const hx = WORLD.width - 216;
+  const hy = 58;
+  ctx.fillStyle = "rgba(7, 19, 30, 0.8)";
+  ctx.fillRect(hx - 8, hy - 14, 174, 34);
+  ctx.strokeStyle = "rgba(255, 165, 80, 0.35)";
+  ctx.strokeRect(hx - 8, hy - 14, 174, 34);
+  ctx.font = "700 9px Segoe UI, sans-serif";
+  hearths.forEach((h, idx) => {
+    const ok = h.temp >= 40 && h.temp <= 70;
+    ctx.fillStyle = ok ? "#5cffb0" : h.temp < 40 ? "#6ce8ff" : "#ff6b5a";
+    ctx.fillText(`${h.label}:${Math.round(h.temp)}`, hx + idx * 33, hy + 6);
+  });
+}
+
 function drawFrostEnemy(time) {
   const bob = Math.sin(time * 4) * 5;
   const ex = frostEnemy.x;
@@ -1784,6 +1866,7 @@ function loop(timestamp) {
     drawFrostValves();
     drawRoom();
     drawIceObstacles();
+    drawHearths(time);
     drawFrostEnemy(time);
     drawForge(time);
     drawParticles();
