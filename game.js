@@ -178,6 +178,13 @@ const frostValves = [
   { x: 718, y: 270, angle: -0.35, driftSpeed: 0.32, label: "V-3" },
 ];
 
+// Phase 16: Air pressure leaks along the connecting pipe (hold E near leak to repair)
+const airLeaks = [
+  { x: 492, y: WORLD.groundY - 12, active: true, label: "LEAK A" },
+  { x: 562, y: WORLD.groundY - 12, active: false, label: "LEAK B" },
+];
+let leakTimer = 8;
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -709,6 +716,42 @@ function update(dt, time) {
     tempState.value2 = Math.max(0, tempState.value2 - extraCool);
   }
 
+  // Phase 16: Update air pressure leaks & repair
+  if (!frozenDoor.unlocked && !roomCleared) {
+    leakTimer -= dt;
+    if (leakTimer <= 0) {
+      leakTimer = 9;
+      const closed = airLeaks.find((l) => !l.active);
+      if (closed) closed.active = true;
+    }
+  }
+  for (const leak of airLeaks) {
+    if (!leak.active) continue;
+    // Drain pressure while leak is active
+    airBladder.pressure = Math.max(0, airBladder.pressure - dt * 0.045);
+    airBladder2.pressure = Math.max(0, airBladder2.pressure - dt * 0.045);
+    // Emit hissing air puff
+    if (Math.random() < dt * 10) {
+      airBlasts.push({
+        x: leak.x + (Math.random() - 0.5) * 6,
+        y: leak.y - 4,
+        vx: (Math.random() - 0.5) * 35,
+        vy: -55 - Math.random() * 45,
+        r: 3 + Math.random() * 3,
+        life: 0.35,
+        maxLife: 0.35,
+      });
+    }
+    // Player repairs leak with E
+    const nearLeak = Math.hypot(playerCenterX - leak.x, playerBottom - WORLD.groundY) < 48;
+    if (nearLeak && keys.pump) {
+      leak.active = false;
+      airBladder.pressure = Math.min(1, airBladder.pressure + 0.18);
+      airBladder2.pressure = Math.min(1, airBladder2.pressure + 0.18);
+      spawnFrostPuff(leak.x, leak.y, 8);
+    }
+  }
+
   for (let i = embers.length - 1; i >= 0; i--) {
     const e = embers[i];
     e.x += e.vx * dt;
@@ -1136,6 +1179,23 @@ function drawRoom() {
   ctx.moveTo(airBladder2.x + airBladder2.w, WORLD.groundY - 12);
   ctx.lineTo(airBladder.x, WORLD.groundY - 12);
   ctx.stroke();
+
+  // Draw active air pressure leaks
+  for (const leak of airLeaks) {
+    if (!leak.active) continue;
+    ctx.fillStyle = "#ff6b5a";
+    ctx.beginPath();
+    ctx.arc(leak.x, leak.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#ffd6cf";
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("E: REPAIR", leak.x, leak.y - 14);
+    ctx.textAlign = "left";
+  }
 
   // Helper to draw a single air bladder
   const drawBladder = (b, label) => {
