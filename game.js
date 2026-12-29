@@ -185,6 +185,12 @@ const airLeaks = [
 ];
 let leakTimer = 8;
 
+// Phase 17: Moving Ice Obstacles (dodge while unlocking the vault)
+const iceObstacles = [
+  { x: 280, y: 120, w: 30, h: 46, minY: 96, maxY: 290, speed: 95, dir: 1 },
+  { x: 545, y: 240, w: 30, h: 46, minY: 96, maxY: 270, speed: 115, dir: -1 },
+];
+
 function resetRoom() {
   player.x = 180;
   player.y = WORLD.groundY - player.h;
@@ -749,6 +755,32 @@ function update(dt, time) {
       airBladder.pressure = Math.min(1, airBladder.pressure + 0.18);
       airBladder2.pressure = Math.min(1, airBladder2.pressure + 0.18);
       spawnFrostPuff(leak.x, leak.y, 8);
+    }
+  }
+
+  // Phase 17: Update moving ice obstacles & player collision
+  for (const obs of iceObstacles) {
+    obs.y += obs.speed * obs.dir * dt;
+    if (obs.y <= obs.minY) {
+      obs.y = obs.minY;
+      obs.dir = 1;
+    } else if (obs.y + obs.h >= obs.maxY) {
+      obs.y = obs.maxY - obs.h;
+      obs.dir = -1;
+    }
+
+    const hit =
+      player.x < obs.x + obs.w &&
+      player.x + player.w > obs.x &&
+      player.y < obs.y + obs.h &&
+      player.y + player.h > obs.y;
+    if (hit && !roomCleared) {
+      player.x = safeSpawn.x;
+      player.y = safeSpawn.y - 6;
+      player.vx = 0;
+      player.vy = 0;
+      respawnFlash = 0.35;
+      spawnFrostPuff(obs.x + obs.w / 2, obs.y + obs.h / 2, 10);
     }
   }
 
@@ -1355,6 +1387,29 @@ function drawRoom() {
   }
 }
 
+function drawIceObstacles() {
+  for (const obs of iceObstacles) {
+    const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
+    grad.addColorStop(0, "#d9fbff");
+    grad.addColorStop(0.5, "#67d1f0");
+    grad.addColorStop(1, "#1e6e94");
+    ctx.fillStyle = grad;
+    ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+
+    // Bottom spike tip
+    ctx.fillStyle = "#b8f7ff";
+    ctx.beginPath();
+    ctx.moveTo(obs.x + 2, obs.y + obs.h);
+    ctx.lineTo(obs.x + obs.w - 2, obs.y + obs.h);
+    ctx.lineTo(obs.x + obs.w / 2, obs.y + obs.h + 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 function drawParticles() {
   for (const p of dustParticles) {
     const alpha = Math.max(0, p.life / p.maxLife);
@@ -1593,6 +1648,7 @@ function loop(timestamp) {
     drawBackground(time);
     drawFrostValves();
     drawRoom();
+    drawIceObstacles();
     drawForge(time);
     drawParticles();
     drawPlayer(time);
